@@ -50,6 +50,12 @@ dialog>.row button{padding:7px 11px}
 .feed ul{padding-left:16px}
 #place .jump{position:static;width:100%;height:auto;padding:7px;margin-top:9px;background:#704219;color:white;font:bold 13px system-ui}
 @media(max-height:510px){main{grid-template-rows:32px minmax(0,1fr) 40px 39px}nav button{flex-direction:row;font-size:12px;gap:6px}nav svg{height:18px;width:18px}#panel{padding:1px 10px}#panel select,#panel button{min-height:30px;padding:4px}#place{max-height:94%;overflow:auto}.tools{gap:2px}.tools button{height:31px}.summary small{display:inline;margin-right:7px}.summary span{display:inline}.summary{overflow:hidden;text-overflow:ellipsis}}
+#place .ratings{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;margin:7px 0 2px}
+.ratings div{display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px;color:#573e25;font-size:13px}
+.ratings dd{margin:0;font:700 15px/1.15 system-ui;color:#291e14;font-variant-numeric:tabular-nums}
+.ratings span{grid-column:1/-1;height:3px;border-radius:2px;background:linear-gradient(to right,#966023 var(--level),#71471f24 var(--level))}
+.ratings div:nth-child(2n) span{background:linear-gradient(to right,#417364 var(--level),#71471f24 var(--level))}
+@media(max-height:610px){#place{padding:8px 13px}#place .ratings{gap:4px 14px}#place h2{font-size:18px}#place .slot{margin-top:5px;padding-top:4px}}
 </style>
 <main><header><h1>◈ 列島争覇</h1><div id="info"></div></header>
 <div class=sea><svg id=map aria-label="日本地図"></svg><div id="pin" hidden></div><aside id="place" hidden role="dialog" aria-labelledby="cityTitle" aria-live="polite"><button type="button" aria-label="都市情報を閉じる" onclick="hidePlace()">×</button><div id="placeBody"></div></aside><div class=stamp id=stamp></div><div class=tools><button onclick="zoom(1.6)">＋</button><button onclick="zoom(.625)">−</button><button onclick="resetView()" aria-label=全体表示>全国</button><button onclick="if(t||g)focusPref(t?R[t].pref:g.me);else zoom(3)">県内</button></div></div>
@@ -72,11 +78,32 @@ const count=i=>g.o.filter(x=>x===i).length,alive=()=>ids.filter(i=>count(i)).sor
 function finish(){return g&&[0,regions.length].includes(count(g.me))}
 const place=$('place'),pin=$('pin')
 function hidePlace(){place.hidden=pin.hidden=true}
+const attrNames=['経済力','食料','インフラ','技術力','電力','軍事力']
+// Scenario ratings are deterministic and independent of the current owner.
+function localRatings(id){
+ const r=R[id],key=r.label
+ const urban=r.capital?1:0
+ const hub=['新宿区','大阪市','横浜市','名古屋市','福岡市','札幌市','神戸市','京都市','仙台市','広島市','川崎市'].includes(key)?1:0
+ const farm=[1,2,5,6,8,12,15,20,43,45,46].includes(r.pref)?1:0
+ const lab=['つくば市','豊田市','浜松市','東大阪市','日立市','川崎市','京都市','北九州市','四日市市'].includes(key)?1:0
+ const grid=['敦賀市','七尾市','上越市','いわき市','姫路市','堺市','四日市市','横浜市','松江市','薩摩川内市'].includes(key)?1:0
+ const port=['横須賀市','舞鶴市','呉市','佐世保市','むつ市','岩国市'].includes(key)?1:0
+ const links=Math.min(8,A[id].length)
+ const base=[39+urban*21+hub*18+lab*12,50+farm*22-urban*9-hub*17,32+links*4+urban*13+hub*10,42+urban*14+hub*11+lab*26,45+grid*31+urban*7,37+links*2+port*32]
+ let seed=id
+ for(const ch of key)seed=(Math.imul(seed,31)+ch.codePointAt(0))>>>0
+ return base.map(n=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.min(100,Math.max(1,n+(seed%25)-12))})
+}
+function ratingPanel(id){
+ if(!g||g.o[id]!==g.me)return ''
+ const values=localRatings(id)
+ return '<div class="slot">領土属性<small>各100点満点</small></div><dl class="ratings">'+attrNames.map((name,i)=>'<div><dt>'+name+'</dt><dd>'+values[i]+'</dd><span style="--level:'+values[i]+'%"></span></div>').join('')+'</dl>'
+}
 function placeDetails(id){
  const r=R[id],owner=g?g.o[id]:r.pref,own=g&&owner===g.me
  const color=own?'#ffd16a':'hsl('+((owner*137+145)%360)+' 43% 65%)'
  return '<h2 id="cityTitle">'+r.label+'</h2><div class="owner"><i style="background:'+color+'"></i>'+nameOf(owner)+(own?' <span class="badge">自国領</span>':'')+'</div>'+
- (own?'<div class="slot">属性<small>未設定</small></div>':'')+
+ ratingPanel(id)+
  (g&&!finish()?'<button class="jump" onclick="'+(own?'council()':'diplomacy('+owner+','+id+')')+'">'+(own?'知事決裁':'外交を開く')+'</button>':'')
 }
 function openPlace(id,point){
@@ -273,7 +300,7 @@ function council(foreign=false,i){
  choice('③ 地場産業に投資','資金−5 ・ 今期から毎ターンの収入＋1','act(7)',g.cash<5)
  show('知事決裁',tabs+context+'<p class="sub">資金 '+g.cash+'　選んだ案を即時実行し、1ターン進みます。</p>'+opts)
 }
-function help(){show('遊び方','<p>外交で相手を選び、宣戦布告と進攻、合併交渉ができます。知事決裁では国内・外交の各3案から1つを選べます。タイムラインは最新100ターンの記録です。</p><p>全国285領土をすべて自分の色にすると勝利。領土がなくなると敗北です。</p><p>人口と面積の概数で各県を5〜8領土に配分。領土名は地域を代表する市区町村です。境界とラベルの位置はゲーム用の概略です。金色の点が示す初期本拠を失っても残りの領土で継続できます。</p><p>都市名や領土をタップすると、都市名と現在の所属が表示されます。属性欄は自国領のみ表示されます。×で閉じても選択は残ります。選択後に＋でその県を拡大できます。地図は一部の離島を省略。北海道と青森、鹿児島と沖縄などは海路で隣接します。</p><p><b>進攻</b> は隣接する1領土を獲得。<b>合併交渉</b> は相手の全領土を獲得。失敗しても費用はかかります。</p><p>戦力は基礎値（50〜100）に領土数の平方根×5を足して四捨五入。強化で基礎値が8上がります。交易は追加収入です。</p><p>1行動で1ターン。最大10勢力が動き、終了時に資金が2＋（領土数÷5）の平方根（切り捨て）＋産業投資件数増えます。最初の2ターンは攻撃されません。以降は毎ターン最大1回攻撃されます。</p>')}
+function help(){show('遊び方','<p>外交で相手を選び、宣戦布告と進攻、合併交渉ができます。知事決裁では国内・外交の各3案から1つを選べます。タイムラインは最新100ターンの記録です。</p><p>全国285領土をすべて自分の色にすると勝利。領土がなくなると敗北です。</p><p>人口と面積の概数で各県を5〜8領土に配分。領土名は地域を代表する市区町村です。境界とラベルの位置はゲーム用の概略です。金色の点が示す初期本拠を失っても残りの領土で継続できます。</p><p>都市名や領土をタップすると、都市名と現在の所属が表示されます。自国領では経済力・食料・インフラ・技術力・電力・軍事力を各100点満点で表示します。値はゲーム用の固定値で、現在の戦力や収入の計算には使いません。×で閉じても選択は残ります。選択後に＋でその県を拡大できます。地図は一部の離島を省略。北海道と青森、鹿児島と沖縄などは海路で隣接します。</p><p><b>進攻</b> は隣接する1領土を獲得。<b>合併交渉</b> は相手の全領土を獲得。失敗しても費用はかかります。</p><p>戦力は基礎値（50〜100）に領土数の平方根×5を足して四捨五入。強化で基礎値が8上がります。交易は追加収入です。</p><p>1行動で1ターン。最大10勢力が動き、終了時に資金が2＋（領土数÷5）の平方根（切り捨て）＋産業投資件数増えます。最初の2ターンは攻撃されません。以降は毎ターン最大1回攻撃されます。</p>')}
 function ranking(){show('勢力一覧',g?alive().map((i,n)=>'<div class=line><b>'+(n+1)+'　'+nameOf(i)+(i===g.me?'（自分）':'')+'</b>　'+count(i)+'領土'+(i===g.me?'　戦力 '+power(i):'')+'<br><small>'+ids.filter(p=>P[p].regions.some(x=>g.o[x]===i)).map(p=>short(p)+' '+P[p].regions.filter(x=>g.o[x]===i).length+'/'+P[p].regions.length).join('・')+'</small></div>').join(''):'開始後に順位を表示します')}
 function restart(){if(!g)return clearGame();show('最初から遊びますか？','<p>現在のセーブデータが消えます。</p><button onclick="clearGame()">データを消してやり直す</button>')}
 function clearGame(){$('modal').close();g=null;t=0;try{localStorage.removeItem('retto47_v1');localStorage.removeItem(key)}catch{}$('save').textContent='';resetView();render()}
