@@ -188,8 +188,8 @@ function budget(tax=treasury().tax){
  const raw=parts.reduce((a,b)=>a+b,0)
  const taxIn=Math.floor(raw+f.carry)
  const other=(g.industry||0)+(f.stim?1:0)
- const publicCost=Math.max(0,2+Math.floor(s.land.length/12)+f.admin-Number(f.reform===3)-Number(f.cuts>0))
- return {parts,raw,taxIn,other,publicCost,net:taxIn+other-publicCost}
+ const urban=urbanExpense(),publicCost=urban+Math.max(0,2+Math.floor(s.land.length/12)+f.admin-Number(f.reform===3)-Number(f.cuts>0))
+ return {urban,parts,raw,taxIn,other,publicCost,net:taxIn+other-publicCost}
 }
 function dueNow(){
  return sumOf(treasury().loans.filter(d=>owes(d)&&d.due<=g.turn+1),d=>d.amount+d.fee)
@@ -271,7 +271,7 @@ function fiscalPage(tab=0,peer=0,note=''){
  let h='<div class="row"><b>'+monthLabel()+'　残り '+available()+' pt</b><small>格付け '+s.grade+'・債務 '+s.debt+'</small></div>'+
  '<div class="deskgrid financeNav">'+fiscalTabs.map((label,i)=>'<button class="'+(tab===i?'gold':'')+'" onclick="fiscalPage('+i+')">'+label+'</button>').join('')+'</div>'+finWarning()+(note?'<p role="status" class="warning">'+note+'</p>':'')
  if(tab===0){
-  h+=ledger('今月の見込み（事業費・元利返済前）',[['税収',b.taxIn],...b.parts.map((n,i)=>[taxLabels[i]+'（概算）',n.toFixed(2)]),['産業投資・景気対策',b.other],['行政費',b.publicCost],['通常収支',b.net],['行政費の未払い',f.unpaid||0],['今月末までの元利返済',dueNow()]])+
+  h+=ledger('今月の見込み（事業費・元利返済前）',[['税収',b.taxIn],...b.parts.map((n,i)=>[taxLabels[i]+'（概算）',n.toFixed(2)]),['産業投資・景気対策',b.other],['行政費（都市経費込み）',b.publicCost],['うち施設維持・生活政策',b.urban],['通常収支',b.net],['行政費の未払い',f.unpaid||0],['今月末までの元利返済',dueNow()]])+
    '<b>税率の変更</b>'+taxLabels.map((label,i)=>picker(label,'tax'+i,rangeFin([9,11,7][i],5,0,'%'),f.tax[i],'taxDisplay()')).join('')+
    '<p class="sub" id="estimate5">所得税・消費税は満足度、法人税は経済力に影響します。税収の端数は翌月に繰り越します。</p>'+finButtons('税率を確認','tax')+
    '<hr>'+picker('毎月の行政予算','regular',rangeFin(4),f.admin)+'<small>資金1につき翌月の行政力＋10 pt。今月から毎月支払います。</small>'+finButtons('行政予算を確認','admin')
@@ -395,20 +395,190 @@ function confirmFinance(){
  if(action)action()
 }
 
+// 分野、施設、基本費、関連政策、属性、都市への効果
+const urbanGroups=[
+ ['行政','行政庁舎 行政機関 行政支所',5,0,2,'行政力'],
+ ['住宅','住宅地 マンション',4,2,2,'住宅定員'],
+ ['商業','商業施設 オフィス街 共同市場',4,4,0,'雇用'],
+ ['工業','工場 工業団地 共同設備',6,4,0,'雇用・電力消費増'],
+ ['農業','農地 畜産施設 農場 産直市場',3,9,1,'食料生産'],
+ ['水産','漁港 養殖場',4,9,1,'食料生産'],
+ ['電力','火力発電所 原子力発電所 水力発電所 再エネ発電所 発電所',7,7,4,'電力供給'],
+ ['送配電','変電所 送電線 蓄電池',5,7,4,'供給効率'],
+ ['道路','一般道路 高速道路 有料道路',5,6,2,'生活利便性'],
+ ['鉄道','在来線 新幹線 貨物鉄道',7,6,2,'雇用'],
+ ['港湾','商業港 軍港',6,5,0,'雇用'],
+ ['航空','空港 航空基地',7,8,2,'雇用'],
+ ['医療','病院 研究病院',5,12,2,'死亡率低下'],
+ ['教育','学校 大学',4,11,3,'就職支援'],
+ ['研究','研究所 技術開発拠点',6,11,3,'雇用'],
+ ['防衛','駐屯地 防衛施設',6,16,5,'防衛力'],
+ ['資源','鉱山 油田 ガス田',6,10,0,'資源採掘量'],
+ ['物流','倉庫 物流センター',4,8,2,'雇用'],
+ ['通信','通信網 データセンター',5,11,3,'雇用・電力消費増'],
+ ['水道','ダム 浄水場 下水処理場',5,6,2,'衛生改善'],
+ ['観光','観光施設 ホテル',3,4,0,'雇用'],
+ ['防災','堤防 避難施設',4,13,2,'住民の安心感']
+]
+const sites6=urbanGroups.flatMap(([group,names,cost,i,attr,effect],cat)=>names.split(' ').map((name,j)=>({group,name,cost:Math.min(9,cost+j),i,attr:name==='軍港'||name==='航空基地'?5:attr,effect,cat,weight:j===1?1.3:1})))
+const programs6=[['住宅支援','空き家活用で住宅定員＋8%'],['出産・育児支援','出生率＋20%'],['高齢者介護','高齢者死亡率−15%・満足度改善'],['雇用対策','失業率−2ポイント'],['地域医療','死亡率−10%'],['教育助成','技術力＋4・就職支援'],['生活福祉','満足度の目標＋7ポイント']]
+const modes6=['新設','増設','改修','廃止']
+function ensure6(c){
+ c.sites??={};c.welfare??=[];c.housingBase??=iround(c.pop*.97)
+ for(const name of c.assets)c.sites[name]??={lv:1,hp:100}
+ for(const name in c.sites)if(!c.assets.includes(name))delete c.sites[name]
+}
+function cost6(c){
+ return c.welfare.length+Object.values(c.sites).reduce((v,s)=>v+(s.since&&g.turn>s.since&&(g.turn-s.since)%12===0?s.units:0),0)
+}
+function urbanExpense(){
+ return ownState().land.reduce((v,id)=>v+(g.o[id]===g.me?cost6(g.world.cities[id]):0),0)
+}
+function busy6(id,name){
+ return activeJobs().some(d=>d.city===id&&(d.build?d.build.name:policyAssets[d.i])===name)||services().some(d=>d.city===id&&d.asset===name)
+}
+function develop6(id,c,step){
+ ensure6(c)
+ if(step){
+  if((id+g.turn)%6===0)for(const s of Object.values(c.sites))if(s.renewed!==g.turn)s.hp=Math.max(30,s.hp-1)
+  if((id+g.turn)%12===0&&c.companies>0&&Object.values(c.sites).filter(s=>s.private).length<4){
+   const candidates=[c.pop>(c.urban?.homes||c.housingBase)?'住宅地':'',c.unemployment>=4?'オフィス街':'',c.power>c.need?'工業団地':'',c.happy>=55?'ホテル':'','物流センター','マンション']
+   const name=candidates.find(n=>n&&!c.sites[n]&&!busy6(id,n))
+   if(name){
+    c.sites[name]={private:true,hp:100,lv:1};c.assets.push(name)
+    if(c.owner===g.me)g.log[0]?.events.push(R[id].label+'で民間企業が'+name+'を開設。公費負担なし。')
+   }
+  }
+ }
+ const a=Array(22).fill(0),shift=[0,0,0,0,0,0],p=k=>Number(c.welfare.includes(k))
+ for(const name of c.assets){
+  const f=sites6.find(x=>x.name===name),s=c.sites[name]
+  if(!f)continue
+  const v=s.lv*s.hp/100*f.weight
+  a[f.cat]+=v;shift[f.attr]+=v*3
+ }
+ shift[3]+=4*p(5)
+ const homes=iround(c.housingBase*(1+.12*a[1]+.08*p(0)))
+ const shortage=Math.max(0,1-homes/c.pop)
+ const jobs=[2,3,9,10,11,14,17,18,20].reduce((v,k)=>v+a[k],0)
+ c.urban={homes,shift:shift.map(iround),admin:iround(a[0]*2),ore:iround(a[16]*2),
+  birth:(1+.2*p(1)+Math.min(.12,a[1]*.05))*(1-shortage*.7),
+  mortality:Math.max(.55,1-.1*p(4)-.06*a[12]-.03*a[19]),elder:1-.15*p(2),
+  jobs:Math.min(6,jobs*.42+a[13]*.4+p(5)*.6+2*p(3)),
+  mood:iround(Math.min(14,a[8]+a[12]+a[13]+a[19]+a[21]+3*p(2)+7*p(6)+2*p(4))-shortage*65),
+  load:a[3]*.04+a[18]*.03,grid:a[6]*.12+a[7]*.04,crop:(a[4]+a[5])*.08}
+ return c.urban
+}
+function complete6(d){
+ const c=g.world.cities[d.city],{name,mode}=d.build
+ ensure6(c)
+ if(mode===3){
+  delete c.sites[name];c.assets=c.assets.filter(n=>n!==name)
+ }else{
+  if(!c.sites[name]){c.assets.push(name);c.sites[name]={lv:0,hp:100}}
+  const s=c.sites[name]
+  s.renewed=g.turn+1
+  if(mode===2)s.hp=100
+  else{s.lv++;s.units=(s.units||0)+1;s.since??=g.turn+1}
+ }
+ d.result='完了・'+name+(mode===3?'を廃止':' Lv.'+c.sites[name].lv)
+}
+const urbanLink=(id=homeCity())=>choice('都市開発・生活政策　›','施設22分野 ／ 住宅・雇用・医療など','urbanPage('+id+')')
+const own6=id=>g&&!finish()&&g.o[id]===g.me&&g.world.cities[id]
+function urbanPage(id=homeCity(),tab=0,cat=0){
+ const c=own6(id)
+ if(!c)return
+ const u=develop6(id,c,false)
+ let h=picker('対象都市','urbanCity',ownState().land.map(x=>[x,regionName(x)]),id,'urbanPage(+this.value,'+tab+','+cat+')')
+ h+='<div class="fields">'+['建設','施設管理','生活政策'].map((n,k)=>'<button class="'+(k===tab?'gold':'')+'" onclick="urbanPage('+id+','+k+','+cat+')">'+n+'</button>').join('')+'</div>'
+ h+='<p class="sub">行政力 '+available()+' pt　満足度 '+c.happy+'%　自国支持率'+ownState().support+'%<br>住宅定員 '+fmt(u.homes)+'人 ／ 人口 '+fmt(c.pop)+'人<br>失業率 '+c.unemployment+'%　今月の都市経費 '+cost6(c)+'</p>'
+ const pending6=activeJobs().filter(d=>d.city===id&&d.build)
+ if(pending6.length)h+=choice('工事中 '+pending6.length+'件　›',pending6.map(d=>d.title).join('・'),'jobsPage()')
+ if(tab===0){
+  h+=choice('建設を一任　›','電力・食料・住宅・雇用の順に不足を点検。決裁前に候補を確認。','delegate6('+id+')')
+  h+=picker('分野（全22）','category6',urbanGroups.map(([n],k)=>[k,n]),cat,'urbanPage('+id+',0,+this.value)')
+  sites6.forEach((f,n)=>{
+   if(f.cat!==cat)return
+   const exists=c.sites[f.name],locked=busy6(id,f.name)
+   h+=choice(f.name+(exists?'　管理へ':locked?'　進行中':''),attrNames[f.attr]+'・'+f.effect+(exists?'':' ／ 総額 '+f.cost),exists?'urbanPage('+id+',1)':'review6('+id+','+n+',0)',!exists&&locked)
+  })
+  h+='<small>都市単位の効果です。増設はLv.5まで。路線・送電網の接続や立地条件は未設定です。</small>'
+ }else if(tab===1){
+  h+='<p class="sub">健全度は半年ごとに1低下し、施設の効果が弱まります。民間企業は年に一度、需要に応じて最大4施設まで自動建設します。</p>'
+  for(const name of c.assets){
+   const n=sites6.findIndex(f=>f.name===name),s=c.sites[name]
+   const locked=busy6(id,name)
+   h+='<section class="ap"><b>'+name+'　Lv.'+s.lv+'</b><small> 健全度 '+s.hp+'% ／ '+(s.private?'民間':locked?'工事・政策管理中':s.units?'年額 '+s.units+'・次回 '+monthLabel(s.since+12*Math.max(1,Math.ceil((g.turn-s.since)/12))):'既存')+'</small>'
+   if(n>=0){
+    const f=sites6[n]
+    h+='<p class="sub">'+attrNames[f.attr]+'・'+f.effect+'</p>'
+    if(!s.private&&!locked)h+='<div class="fields">'+[1,2,3].map(k=>'<button '+(k===1&&s.lv>=5||k===2&&s.hp===100?'disabled':'')+' onclick="review6('+id+','+n+','+k+')">'+modes6[k]+'</button>').join('')+'</div>'
+   }
+   h+='</section>'
+  }
+ }else{
+  h+=ledger('前月の人口動態',[['出生 ／ 死亡',fmt(c.births)+' ／ '+fmt(c.deaths)+'人'],['高齢化率',(100*c.old/c.pop).toFixed(1)+'%']])
+  h+='<small>開始・停止は各5 pt。実施中は各月1を行政費に加算し、月末に効果を反映。満足度の変化は自国の支持率にも影響します。</small>'
+  programs6.forEach(([name,desc],k)=>{h+=choice((c.welfare.includes(k)?'実施中 ／ 停止　':'開始　')+name,desc,'toggle6('+id+','+k+','+Number(c.welfare.includes(k))+')',available()<5)})
+ }
+ deskView('都市開発・生活政策',h+choice('都市統計　›','人口・雇用・6属性を確認','statBook('+id+')')+monthEndButton())
+}
+function toggle6(id,k,stop){
+ const c=own6(id)
+ if(!c||!programs6[k]||available()<5||Number(c.welfare.includes(k))!==stop)return
+ if(stop)c.welfare=c.welfare.filter(n=>n!==k)
+ else c.welfare.push(k)
+ develop6(id,c,false)
+ book(-1,R[id].label+'：'+programs6[k][0]+(stop?'を停止':'を開始'),0,5)
+ urbanPage(id,2)
+}
+function delegate6(id){
+ const c=own6(id)
+ if(!c)return
+ const order=[c.power<c.need?6:-1,c.crop<c.eaten?4:-1,c.pop>c.urban.homes?1:-1,c.unemployment>=4?2:-1,12,13,21,1,...urbanGroups.map((_,k)=>k)]
+ for(const cat of order){
+  const n=sites6.findIndex(f=>f.cat===cat&&!busy6(id,f.name)&&!c.sites[f.name]&&installment(f.cost)<=g.cash)
+  if(n>=0)return review6(id,n,0,true)
+ }
+ deskView('建設一任','現在の資金で着工できる新設候補がありません。'+urbanLink(id))
+}
+function review6(id,n,mode,auto=false,turn=null){
+ const c=own6(id),f=sites6[n]
+ if(!c||!f||!modes6[mode]||busy6(id,f.name))return
+ const {name,i,cost}=f,s=c.sites[name]
+ if(s?.private||(mode===0?!!s:!s)||mode===1&&s.lv>=5||mode===2&&s.hp===100)return
+ const b=[cost,Math.ceil(cost*.75),Math.ceil(cost*.4),1][mode],pt=mode===0?10:5
+ const d={uid:g.turn+'-'+g.officeMonth.items.length,pt,i,city:id,at:g.turn,b,auto,title:name+'の'+modes6[mode],due:g.turn+3,gain:0,done:0,paid:installment(b),extra:0,delays:0,build:{name,mode}}
+ const off=g.cash<d.paid||available()<pt
+ if(turn===null){
+  const pool=supplyPool();pool.money-=d.paid
+  for(const x of activeJobs())planMonth(x,pool)
+  const {issues,need}=planMonth(d,pool)
+  const result=mode===3?'全レベルと効果を失います':mode===2?'健全度を100%に回復':'Lv.'+((s?.lv||0)+1)+' ／ 年間維持費 ＋1'
+  deskView('工事の決裁', '<h3>'+R[id].label+' ／ '+d.title+'</h3><p>'+(auto?'一任案　':'')+f.group+' ・ '+attrNames[f.attr]+'・'+f.effect+'<br>'+result+'</p>'+ledger('標準3か月・固定予算',[['総額 ／ 着手金',b+' ／ '+d.paid],['行政力',available()+' → '+(available()-pt)+' pt'],['毎月の必要量',need.workers+'人・'+need.mw+' MW・'+need.tons+' t'],['完成予定',monthLabel(d.due)]])+'<p class="sub">残額は工程ごとに分割払い。'+(issues.length?'不足見込み　'+issues.join('・')+'。':'')+'不足時は延期。「実施中」から外部調達できます。</p><div class="pair"><button onclick="urbanPage('+id+','+Number(mode>0)+','+f.cat+')">戻る</button><button class="gold" '+(off?'disabled':'')+' onclick="review6('+[id,n,mode,auto,g.turn].join(',')+')">'+(off?'資金・行政力不足':'決裁する')+'</button></div>')
+  return
+ }
+ if(turn!==g.turn||off)return
+ ;(g.projects??=[]).push(d);(g.decisions??=[]).unshift(d)
+ g.cash-=d.paid;syncWorks(id,c)
+ book(-1,R[id].label+'：'+d.title+'を発注',d.paid,pt)
+ jobsPage()
+}
+
 function initWorld(){
  initJobs()
- if(g.world?.version===2){initFinance();openOffice();return}
+ if(g.world?.version===2){for(const id of regions)develop6(id,g.world.cities[id],false);initFinance();openOffice();return}
  g.world={version:2,cities:[null,...regions.map(newCity)],states:[null,...ids.map(newCountry)]}
  refreshWorld(false)
  initFinance();openOffice()
 }
 function updateCity(id,c,step,month){
  const moved=c.owner!==g.o[id]
- if(moved){c.owner=g.o[id];c.stable=c.owner===R[id].pref?80:40}
- const [eco,farm,infra,tech,grid]=c.attr
+ if(moved){c.welfare=[];c.owner=g.o[id];c.stable=c.owner===R[id].pref?80:40}
+ const u=develop6(id,c,step),[eco,farm,infra,tech,grid]=c.attr
  if(step){
-  c.births=iround((c.pop-c.old-c.young)*(.00065+c.happy*.000006))
-  c.deaths=iround(c.old*.00265+(c.pop-c.old)*.00014)
+  c.births=iround((c.pop-c.old-c.young)*(.00065+c.happy*.000006)*u.birth)
+  c.deaths=iround((c.old*.00265*u.elder+(c.pop-c.old)*.00014)*u.mortality)
   const mature=iround(c.young/180),retire=iround((c.pop-c.young-c.old)/600)
   c.young+=c.births-mature;c.old+=retire-Math.min(c.old,c.deaths)
   c.pop+=c.births-c.deaths
@@ -416,19 +586,19 @@ function updateCity(id,c,step,month){
   c.companies=Math.max(1,c.companies+iround((c.pop*eco/4000-c.companies)*.08))
  }
  const labor=iround((c.pop-c.young-c.old)*.79)
- c.jobless=iround(labor*limits(8-eco*.07+(65-c.happy)*.04,1,20)/100)
+ c.jobless=iround(labor*limits(8-u.jobs-eco*.07+(65-c.happy)*.04,1,20)/100)
  c.employed=labor-c.jobless
  c.unemployment=iround(1000*c.jobless/Math.max(1,labor))/10
  const peak=[1,2,7,8,12].includes(month)
- c.need=iround(c.pop*(peak?1.2:1)/1000+c.companies*.012)
- c.power=iround(c.pop*(.57+grid*.013)/1000)
+ c.need=iround(c.pop*((peak?1.2:1)+u.load)/1000+c.companies*.012)
+ c.power=iround(c.pop*(.57+u.grid+grid*.013)/1000)
  c.eaten=iround(c.pop*.045)
- c.crop=iround(c.pop*.045*(.31+farm*.014)*([9,10].includes(month)?1.38:month<=2?.78:1))
+ c.crop=iround(c.pop*.045*(.31+u.crop+farm*.014)*([9,10].includes(month)?1.38:month<=2?.78:1))
  syncWorks(id,c)
 }
 function syncWorks(id,c){
- c.building=(g.projects||[]).filter(d=>d.city===id&&policyAssets[d.i]).map(d=>policyAssets[d.i]+"（"+(d.paused?"一時停止":monthLabel(d.due))+"）")
- c.works=(g.projects||[]).filter(d=>d.city===id&&!policyAssets[d.i]).map(d=>({title:d.title,due:d.due,paused:d.paused}))
+ c.building=(g.projects||[]).filter(d=>d.city===id&&(d.build||policyAssets[d.i])).map(d=>(d.build?d.title:policyAssets[d.i])+"（"+(d.paused?"一時停止":monthLabel(d.due))+"）")
+ c.works=(g.projects||[]).filter(d=>d.city===id&&!d.build&&!policyAssets[d.i]).map(d=>({title:d.title,due:d.due,paused:d.paused}))
 }
 function refreshWorld(step,before=0,cost=0){
  const {states,cities}=g.world
@@ -442,7 +612,7 @@ function refreshWorld(step,before=0,cost=0){
   const s=states[c.owner];s.land.push(id)
   for(const k of ['births','deaths','pop','need','power','crop','eaten','employed','jobless'])s[k]+=c[k]
   if(step){
-   const mined=Math.min(c.ore,iround(c.attr[2]/10))
+   const mined=Math.min(c.ore,iround(c.attr[2]/10)+c.urban.ore)
    c.ore-=mined;s.reserves[c.mineral]=(s.reserves[c.mineral]||0)+mined
   }else s.reserves[c.mineral]=(s.reserves[c.mineral]||0)+id%20+10
  }
@@ -467,14 +637,14 @@ function refreshWorld(step,before=0,cost=0){
   for(const id of land){
    const c=cities[id]
    if(step){
-    const target=limits(80-(i===g.me?taxPressure():0)-c.unemployment*2-stress*7-(c.power<c.need?3:0)-(100-c.stable)*.22)
+    const target=limits(80+c.urban.mood-(i===g.me?taxPressure():0)-c.unemployment*2-stress*7-(c.power<c.need?3:0)-(100-c.stable)*.22)
     c.happy=limits(c.happy+Math.sign(target-c.happy))
     const shifts=[iround((c.happy-60)/6)-stress,iround((c.crop/c.eaten-1)*7),iround((c.stable-90)/8),Math.min(6,Math.floor(g.turn/12)),iround((c.power/c.need-1)*8),iround((g.s[i]-50)/6)]
     if(i===g.me){
      const f=treasury()
      shifts[0]+=iround((20-f.tax[1])*.3)+(f.stim?4:0)+(f.mode===1?2:f.mode===2?-2:0)-iround((s.rate-1)*.8)
     }
-    c.attr=c.base.map((x,k)=>limits(x+c.boost[k]+shifts[k]))
+    c.attr=c.base.map((x,k)=>limits(x+c.boost[k]+shifts[k]+c.urban.shift[k]))
    }
   }
   s.happy=avg(c=>c.happy)
@@ -515,7 +685,7 @@ function statBook(id=0){
  const focus=c||s
  let html=head+'<div class="stathero"><small>'+(c?R[id].label:'総人口')+'</small><strong>'+fmt(focus.pop)+' 人</strong><span>満足度 '+focus.happy+'%</span></div>'
  if(c){
-  html+=ledger('人口と雇用',[['年少人口',fmt(c.young)+' 人'],['生産年齢人口',fmt(c.pop-c.young-c.old)+' 人'],['高齢人口',fmt(c.old)+' 人'],['前月の出生・死亡',fmt(c.births)+' ／ '+fmt(c.deaths)+' 人'],['雇用者数',fmt(c.employed)+' 人'],['失業率',c.unemployment+'%'],['統治安定度',c.stable+'%']])
+  html+=urbanLink(id)+ledger('人口と雇用',[['年少人口',fmt(c.young)+' 人'],['生産年齢人口',fmt(c.pop-c.young-c.old)+' 人'],['高齢人口',fmt(c.old)+' 人'],['前月の出生・死亡',fmt(c.births)+' ／ '+fmt(c.deaths)+' 人'],['雇用者数',fmt(c.employed)+' 人'],['失業率',c.unemployment+'%'],['統治安定度',c.stable+'%']])
   html+=supply(c)+ledger('産業と施設',[['主要産業',c.sector],['企業数',fmt(c.companies)+' 社'],['埋蔵資源',c.mineral+' '+fmt(c.ore)+' t'],['既存施設',c.assets.join('・')],['建設中',c.building.join('・')||'なし'],['その他の実施政策',c.works.map(d=>d.title+'（'+(d.paused?'一時停止':monthLabel(d.due))+'）').join('、')||'なし']])
  }else{
   html+=ledger('国家概要',[['首都',R[s.capital].label],['領土',s.land.length+' 都市'],['前月の出生・死亡',fmt(s.births)+' ／ '+fmt(s.deaths)+' 人'],['支持率',s.support+'%'],['残り行政力',available()+' / '+s.admin+' pt'],['雇用者数',fmt(s.employed)+' 人'],['失業率',(100*s.jobless/(s.employed+s.jobless)).toFixed(1)+'%']])
@@ -535,7 +705,7 @@ function capacity(s){
  let facilities=0,occupied=0
  for(const id of s.land){
   const city=g.world.cities[id]
-  facilities+=city.assets.includes('行政庁舎')?5:city.assets.includes('行政支所')?2:0
+  facilities+=(city.assets.includes('行政庁舎')?3:0)+city.urban.admin
   if(R[id].pref!==s.id)occupied++
  }
  const burden=occupied*4
@@ -842,7 +1012,7 @@ function inbox(){
  const rows=[[7,3],[16,2],[4,1],[2,0]].map(([i,level],n)=>({i:(i+round*5)%18,level,end}))
  if(g.cash<5)rows.unshift({i:3,level:3,end})
  if(g.log[0]?.msg.includes('奪われた'))rows.unshift({i:16,level:3,end})
- return rows.filter(({i},n)=>rows.findIndex(r=>r.i===i)===n&&!g.decisions?.some(d=>d.i===i&&d.at>end-3))
+ return rows.filter(({i},n)=>rows.findIndex(r=>r.i===i)===n&&!g.decisions?.some(d=>!d.build&&d.i===i&&d.at>end-3))
 }
 const urgency=['軽微','通常','重要','緊急']
 function council(foreign=false,i){
@@ -850,7 +1020,7 @@ function council(foreign=false,i){
  if(!ready('知事決裁'))return
  const q=inbox(),urgent=q.filter(a=>a.level>=2)
  const menus=[['重要案件',urgent.length+'件','pending(true)'],['決裁待ち',q.length+'件（重要含む）','pending(false)'],['新規政策','6部局・18分野','catalog()'],['実施中',activeJobs().length+'件・維持 '+services().length+'件','records(true)'],['決裁履歴',(g.decisions||[]).length+'件','records(false)'],['行政管理','部局・一任方針','adminDesk()']]
- show('知事決裁','<div class="row deskbar"><b>'+nameOf(g.me)+'　'+R[homeCity()].label+'</b><span>資金 '+g.cash+'</span></div><button class="overview" onclick="statBook()">国家統計　›<small>'+monthLabel()+' ・ '+fmt(g.world.states[g.me].pop)+'人</small></button>'+adminBar()+finLink()+monthEndButton()+(g.officeMonth.items.length?'<p class="sub" role="status">'+g.officeMonth.items[0].msg+'</p>':'')+extraRequest()+'<div class="deskgrid">'+menus.map(([label,sub,fn],n)=>'<button onclick="'+fn+'"><span>'+label+'</span><small>'+sub+'</small></button>').join('')+'</div><p class="sub">今期の提案　／　第'+g.turn+'ターン</p>'+(q.length?proposal(q[0]):'今期の提案はすべて処理済みです。')+'<div class="pair"><button onclick="quick()">国内の即決</button><button onclick="quick(true)">外交の即決</button></div>')
+ show('知事決裁','<div class="row deskbar"><b>'+nameOf(g.me)+'　'+R[homeCity()].label+'</b><span>資金 '+g.cash+'</span></div><button class="overview" onclick="statBook()">国家統計　›<small>'+monthLabel()+' ・ '+fmt(g.world.states[g.me].pop)+'人</small></button>'+adminBar()+finLink()+urbanLink()+monthEndButton()+(g.officeMonth.items.length?'<p class="sub" role="status">'+g.officeMonth.items[0].msg+'</p>':'')+extraRequest()+'<div class="deskgrid">'+menus.map(([label,sub,fn],n)=>'<button onclick="'+fn+'"><span>'+label+'</span><small>'+sub+'</small></button>').join('')+'</div><p class="sub">今期の提案　／　第'+g.turn+'ターン</p>'+(q.length?proposal(q[0]):'今期の提案はすべて処理済みです。')+'<div class="pair"><button onclick="quick()">国内の即決</button><button onclick="quick(true)">外交の即決</button></div>')
 }
 function proposal({i,level,end}){
  return choice('<span class="priority p'+level+'">'+urgency[level]+'</span>'+policies[i][1],bureau(i)+' ・ '+policies[i][6]+' pt ・ 第'+end+'ターンまで','draft('+i+',1)')
@@ -860,7 +1030,7 @@ function pending(high){
  deskView(high?'重要案件':'決裁待ち','<small>提案は3ターンごとに更新。期限を過ぎると取り下げられます。</small>'+(rows.map(proposal).join('')||'<p>現在、該当する案件はありません。</p>'))
 }
 function catalog(){
- deskView('新規政策',adminBar()+finLink()+bureaux.map((b,n)=>'<div class="unit"><b>'+b+'</b><div class="fields">'+policies.slice(n*3,n*3+3).map(([label],j)=>'<button onclick="draft('+(n*3+j)+',0)">'+label+'<small>'+policies[n*3+j][6]+' pt</small></button>').join('')+'</div></div>').join(''))
+ deskView('新規政策',adminBar()+finLink()+urbanLink()+bureaux.map((b,n)=>'<div class="unit"><b>'+b+'</b><div class="fields">'+policies.slice(n*3,n*3+3).map(([label],j)=>'<button onclick="draft('+(n*3+j)+',0)">'+label+'<small>'+policies[n*3+j][6]+' pt</small></button>').join('')+'</div></div>').join(''))
 }
 const mandates=['状況に応じる','収益を優先','守備を優先','成果に賭ける']
 function adminDesk(){
@@ -875,7 +1045,7 @@ function draft(i,queued,restore=false){
  offers()
 }
 function validPlan(f,k=0){
- return f&&g&&policies[f.i]&&available()>=policies[f.i][6]&&f.turn===g.turn&&g.o[f.city]===g.me&&Number.isInteger(f.budget)&&f.budget>=1&&f.budget<=9&&(k===0?installment(f.budget):f.budget)<=g.cash
+ return f&&g&&policies[f.i]&&!(k===0&&activeJobs().some(x=>x.city===f.city&&x.build&&x.build.name===policyAssets[f.i]))&&available()>=policies[f.i][6]&&f.turn===g.turn&&g.o[f.city]===g.me&&Number.isInteger(f.budget)&&f.budget>=1&&f.budget<=9&&(k===0?installment(f.budget):f.budget)<=g.cash
 }
 function planEffect(k,b){
  return ['継続案・着手金 '+installment(b)+' ／ 標準3か月。成功時に資金＋'+proceeds(b)+'。対象都市を失うと中止。','即時に基礎戦力＋'+Math.min(100-g.s[g.me],b*2)+'（上限100）','即時判定。成功率60%で資金＋'+(b*2+4)+'、失敗時は予算を失います。'][k]
@@ -927,7 +1097,7 @@ const services=()=>g.upkeep||[]
 const installment=b=>Math.ceil(b/3)
 const proceeds=b=>b+Math.ceil(b*.6)+2
 const interval=b=>b>=7?6:12
-const failure=d=>d.legacy?0:limits(13-d.b+(d.delays||0)*3,4,30)
+const failure=d=>d.legacy||d.build?0:limits(13-d.b+(d.delays||0)*3,4,30)
 function initJobs(){
  for(const d of activeJobs()){
   if(d.done!=null)continue
@@ -1018,7 +1188,8 @@ function advanceDesk(events){
     events.push(d.title+'：'+d.done+'/3 工程完了、支払 '+bill)
     updateJob(d);return true
    }
-   if(failure(d)&&roll(failure(d)))d.result='失敗・収入なし'
+   if(d.build)complete6(d)
+   else if(failure(d)&&roll(failure(d)))d.result='失敗・収入なし'
    else{
     const c=g.world.cities[d.city],field=fieldIndex[d.i],before=c.boost[field]
     const asset=c.assets.includes(policyAssets[d.i])?null:policyAssets[d.i]
@@ -1066,10 +1237,10 @@ function jobsPage(){
   const capacityNow=siteCapacity(g.world.cities[d.city])
   const state=d.paused?'一時停止中':issues.length?issues.join('・')+'不足の見込み':d.aid?'外部調達済み':'進行可能'
   return '<section class="ap job"><small>'+regionName(d.city)+' ・ '+bureau(d.i)+'</small><h3>'+d.title+'</h3><div class="row"><b>'+state+'</b><span>'+d.done+' / 3 工程</span></div><progress max="3" value="'+d.done+'"></progress><small>'+(d.paused?'再開後 '+(3-d.done)+'か月':monthLabel(d.due)+' 完了予定')+' ・ 延期 '+d.delays+'回</small><p>支払済 '+d.paid+' / '+d.b+'　次回 '+(d.paused?0:bill)+'　追加支出 '+d.extra+'</p>'+
-  (d.legacy?'<small>旧版の決裁条件を維持・全額支払済み</small>':'<small>毎月 '+need.workers+'人 ・ '+need.mw+' MW ・ '+need.tons+' t<br>都市の作業枠 '+capacityNow.workers+'人 ／ '+capacityNow.mw+' MW<br>成功時＋'+d.gain+' ・ 失敗率 '+failure(d)+'% ・ 維持費 '+interval(d.b)+'か月ごとに1</small>')+
+  (d.legacy?'<small>旧版の決裁条件を維持・全額支払済み</small>':'<small>毎月 '+need.workers+'人 ・ '+need.mw+' MW ・ '+need.tons+' t<br>都市の作業枠 '+capacityNow.workers+'人 ／ '+capacityNow.mw+' MW<br>'+(d.build?'固定予算・完成時に施設を更新':'成功時＋'+d.gain+' ・ 失敗率 '+failure(d)+'% ・ 維持費 '+interval(d.b)+'か月ごとに1')+'</small>')+
   (d.reason&&!d.aid?'<p class="warning">前回 '+d.reason+'で延期</p>':'')+
   '<div class="fields">'+[d.paused?'再開':'一時停止','最優先','中止'].map((label,k)=>'<button '+(k===1&&!n?'disabled':'')+' onclick="editJob('+n+','+k+')">'+label+'</button>').join('')+'</div>'+
-  (d.legacy?'':'<div class="fields"><button onclick="editJob('+n+',3)" '+(d.b<=Math.max(1,d.paid)?'disabled':'')+'>予算 −1</button><button onclick="editJob('+n+',4)" '+(d.b>=9?'disabled':'')+'>予算 ＋1</button><button onclick="editJob('+n+',5)" '+(d.aid||g.cash<2?'disabled':'')+'>外部調達</button></div>')+'</section>'
+  (d.legacy?'':'<div class="fields"><button onclick="editJob('+n+',3)" '+(d.build||d.b<=Math.max(1,d.paid)?'disabled':'')+'>予算 −1</button><button onclick="editJob('+n+',4)" '+(d.build||d.b>=9?'disabled':'')+'>予算 ＋1</button><button onclick="editJob('+n+',5)" '+(d.aid||g.cash<2?'disabled':'')+'>外部調達</button></div>')+'</section>'
  }).join('')
  if(!activeJobs().length)h+='<p>現在、実施中の政策はありません。</p>'
  if(services().length)h+='<h3>完成後の維持管理</h3><small>維持費を払えない場合は運用が終了し、該当する強化と新設施設を失います。</small>'+services().map((d,n)=>choice(d.title+' ／ '+R[d.city].label,'次回 '+monthLabel(d.next)+' ・ 資金1 ／ '+d.every+'か月　運用終了 ›','editJob('+n+',6)')).join('')
@@ -1079,7 +1250,7 @@ function editJob(n,k,confirm=false){
  const list=k===6?services():activeJobs(),d=list[n]
  if(!d||finish()||g.o[d.city]!==g.me||!Number.isInteger(k)||k<0||k>6)return
  const b=d.b+(k===3?-1:1)
- if((k===3||k===4)&&(b<Math.max(1,d.paid)||b>9)||k===5&&(d.aid||g.cash<2)||d.legacy&&k>=3)return
+ if((k===3||k===4)&&(d.build||b<Math.max(1,d.paid)||b>9)||k===5&&(d.aid||g.cash<2)||d.legacy&&k>=3)return
  const title=[d.paused?'再開':'一時停止','最優先に変更','政策を中止','予算を減額','予算を増額','外部調達','運用を終了'][k]
  if(!confirm&&k>=2){
   const detail=k===6?'今後の維持費と、この政策による属性強化・新設施設がなくなります。':k===2?'支払済みの資金 '+(d.paid+d.extra)+' は戻りません。未払い分の支払いは不要です。':k===5?'追加予算として今すぐ資金2を支出し、残り全工程の人員・電力・資材を外部から確保します。工程の支払いは別途必要です。':'総予算 '+d.b+' → '+b+'、残額 '+(b-d.paid)+'。成功時＋'+proceeds(b)+'、失敗率 '+failure({...d,b})+'%。毎月 '+inputs({...d,b}).workers+'人、'+inputs({...d,b}).mw+' MW、'+inputs({...d,b}).tons+' t。完成後は'+interval(b)+'か月ごとに維持費1。'
@@ -1098,7 +1269,7 @@ function editJob(n,k,confirm=false){
 function records(active){
  if(active)return jobsPage()
  const rows=g.decisions
- deskView(active?'実施中':'決裁履歴','<small>18分野の政策を表示。即決と外交の記録はタイムラインで確認できます。</small>'+(rows?.length?rows.map(d=>'<article class="feed"><small>第'+d.at+'ターン　'+R[d.city].label+' ／ '+bureau(d.i)+(d.auto?'に一任':'')+'</small><p>'+d.title+' ・ 予算 '+d.b+(d.paid!=null?' ／ 実支出 '+(d.paid+d.extra):'')+(d.pt?' ・ '+d.pt+' pt':'')+'</p><b>'+(d.result||(d.paused?'一時停止中':monthLabel(d.due)+' 完了予定　成功時＋'+d.gain))+'</b></article>').join(''):'<p>該当する政策はありません。</p>'))
+ deskView(active?'実施中':'決裁履歴','<small>政策と施設工事を表示。即決と外交の記録はタイムラインで確認できます。</small>'+(rows?.length?rows.map(d=>'<article class="feed"><small>第'+d.at+'ターン　'+R[d.city].label+' ／ '+bureau(d.i)+(d.auto?'に一任':'')+'</small><p>'+d.title+' ・ 予算 '+d.b+(d.paid!=null?' ／ 実支出 '+(d.paid+d.extra):'')+(d.pt?' ・ '+d.pt+' pt':'')+'</p><b>'+(d.result||(d.paused?'一時停止中':monthLabel(d.due)+' 完了予定'+(d.build?'':'　成功時＋'+d.gain)))+'</b></article>').join(''):'<p>該当する政策はありません。</p>'))
 }
 function quick(foreign=false,i){
  if(!ready('知事決裁'))return
@@ -1116,7 +1287,7 @@ function quick(foreign=false,i){
  quickChoice(7,'③ 地場産業に投資','資金−5 ・ 今期から毎ターンの収入＋1','act(7)',g.cash<5)
  deskView('方針の即決',adminBar()+tabs+context+'<p class="sub">資金 '+g.cash+'　各案は全相手を通じて月1回まで。月は進みません。</p>'+opts+monthEndButton())
 }
-function help(){show('遊び方','<p>外交で相手を選び、宣戦布告と進攻、合併交渉ができます。知事決裁の「新規政策」から対象都市と予算を指定し、3案または一任を選びます。行政ポイントと資金があれば同じ月に複数回決裁できます。行政管理で追加予算を投入できます。継続案は着手金と分割払いで進めます。人員・電力・資材・資金が不足すると延期し、失敗率が上がります。「実施中」で予算変更、一時停止、優先順位の変更、外部調達、中止が可能です。完成後は維持費が発生します。実施中の都市を失うと政策は中止されます。国内・外交の即決も利用できます。タイムラインは最新100ターンの記録です。</p><p>全国285領土をすべて自分の色にすると勝利。領土がなくなると敗北です。</p><p>人口と面積の概数で各県を5〜8領土に配分。領土名は地域を代表する市区町村です。境界とラベルの位置はゲーム用の概略です。金色の点が示す初期本拠を失っても残りの領土で継続できます。</p><p>都市名や領土をタップすると、都市名と現在の所属が表示されます。自国領では経済力・食料・インフラ・技術力・電力・軍事力を各100点満点で表示します。政策や毎月の人口・需給に応じて変動します。自国の都市統計と、知事決裁の国家統計から確認できます。×で閉じても選択は残ります。選択後に＋でその県を拡大できます。地図は一部の離島を省略。北海道と青森、鹿児島と沖縄などは海路で隣接します。</p><p><b>進攻</b> は隣接する1領土を獲得。<b>合併交渉</b> は相手の全領土を獲得。失敗しても費用はかかります。</p><p>戦力は基礎値（50〜100）に領土数の平方根×5を足して四捨五入。強化で基礎値が8上がります。交易は追加収入です。</p><p>「翌月へ」または進攻・合併交渉で月が進み、行政ポイントが回復します。最大10勢力が動き、税収・産業収入から行政費、元利返済、維持費、工程代金を順に精算します。行政費や元利返済の未払いが3か月続くと財政破綻です。最初の2ターンは攻撃されません。以降は毎ターン最大1回攻撃されます。</p>')}
+function help(){show('遊び方','<p>「知事決裁」→「都市開発・生活政策」で施設の建設や生活支援ができます。施設は最大Lv.5で、追加した1レベルにつき毎年資金1を徴収します。外交で相手を選び、宣戦布告と進攻、合併交渉ができます。知事決裁の「新規政策」から対象都市と予算を指定し、3案または一任を選びます。行政ポイントと資金があれば同じ月に複数回決裁できます。行政管理で追加予算を投入できます。継続案は着手金と分割払いで進めます。人員・電力・資材・資金が不足すると延期し、失敗率が上がります。「実施中」で予算変更、一時停止、優先順位の変更、外部調達、中止が可能です。完成後は維持費が発生します。実施中の都市を失うと政策は中止されます。国内・外交の即決も利用できます。タイムラインは最新100ターンの記録です。</p><p>全国285領土をすべて自分の色にすると勝利。領土がなくなると敗北です。</p><p>人口と面積の概数で各県を5〜8領土に配分。領土名は地域を代表する市区町村です。境界とラベルの位置はゲーム用の概略です。金色の点が示す初期本拠を失っても残りの領土で継続できます。</p><p>都市名や領土をタップすると、都市名と現在の所属が表示されます。自国領では経済力・食料・インフラ・技術力・電力・軍事力を各100点満点で表示します。政策や毎月の人口・需給に応じて変動します。自国の都市統計と、知事決裁の国家統計から確認できます。×で閉じても選択は残ります。選択後に＋でその県を拡大できます。地図は一部の離島を省略。北海道と青森、鹿児島と沖縄などは海路で隣接します。</p><p><b>進攻</b> は隣接する1領土を獲得。<b>合併交渉</b> は相手の全領土を獲得。失敗しても費用はかかります。</p><p>戦力は基礎値（50〜100）に領土数の平方根×5を足して四捨五入。強化で基礎値が8上がります。交易は追加収入です。</p><p>「翌月へ」または進攻・合併交渉で月が進み、行政ポイントが回復します。最大10勢力が動き、税収・産業収入から行政費、元利返済、維持費、工程代金を順に精算します。行政費や元利返済の未払いが3か月続くと財政破綻です。最初の2ターンは攻撃されません。以降は毎ターン最大1回攻撃されます。</p>')}
 function ranking(){show('勢力一覧',g?alive().map((i,n)=>'<div class=line><b>'+(n+1)+'　'+nameOf(i)+(i===g.me?'（自分）':'')+'</b>　'+count(i)+'領土'+(i===g.me?'　戦力 '+power(i):'')+'<br><small>'+ids.filter(p=>P[p].regions.some(x=>g.o[x]===i)).map(p=>short(p)+' '+P[p].regions.filter(x=>g.o[x]===i).length+'/'+P[p].regions.length).join('・')+'</small></div>').join(''):'開始後に順位を表示します')}
 function restart(){if(!g)return clearGame();show('最初から遊びますか？','<p>現在のセーブデータが消えます。</p><button onclick="clearGame()">データを消してやり直す</button>')}
 function clearGame(){$('modal').close();g=null;t=0;try{localStorage.removeItem('retto47_v1');localStorage.removeItem(key)}catch{}$('save').textContent='';resetView();render()}
