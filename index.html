@@ -56,6 +56,20 @@ dialog>.row button{padding:7px 11px}
 .ratings span{grid-column:1/-1;height:3px;border-radius:2px;background:linear-gradient(to right,#966023 var(--level),#71471f24 var(--level))}
 .ratings div:nth-child(2n) span{background:linear-gradient(to right,#417364 var(--level),#71471f24 var(--level))}
 @media(max-height:610px){#place{padding:8px 13px}#place .ratings{gap:4px 14px}#place h2{font-size:18px}#place .slot{margin-top:5px;padding-top:4px}}
+.deskbar{margin-bottom:12px;font-variant-numeric:tabular-nums}
+.deskgrid,.fields,.planinputs{display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.deskgrid button{text-align:left;padding:12px;background:linear-gradient(115deg,#203952,#152943)}
+.deskgrid button:first-child{border-color:#9b645e}
+.deskgrid button:nth-child(3){border-color:#c99e56;color:#ffda85}
+.deskgrid small{display:block;font-weight:500;margin-top:5px}
+.priority{display:inline-block;padding:2px 7px;border-radius:5px;margin-right:8px;font-size:12px;background:#32547b;color:white}
+.p3{background:#953f4d}.p2{background:#884a22}.p1{background:#716029}
+.unit{margin-bottom:12px}.fields{margin-top:4px;grid-template-columns:repeat(3,1fr)}
+.fields button{padding:6px 1px;font-size:clamp(12px,3.5vw,14px);min-height:44px}
+.mandate{margin:8px 0}.mandate select{width:55%;margin:0}
+.planinputs{grid-template-columns:minmax(0,1fr) 96px;margin-bottom:6px}
+.planinputs label{color:#acc1da;font-size:13px}
+.planinputs input,.planinputs select{display:block;width:100%;font:16px system-ui;color:white;background:#132740;border:1px solid #57718c;border-radius:9px;height:44px;margin:4px 0;padding:7px}
 </style>
 <main><header><h1>◈ 列島争覇</h1><div id="info"></div></header>
 <div class=sea><svg id=map aria-label="日本地図"></svg><div id="pin" hidden></div><aside id="place" hidden role="dialog" aria-labelledby="cityTitle" aria-live="polite"><button type="button" aria-label="都市情報を閉じる" onclick="hidePlace()">×</button><div id="placeBody"></div></aside><div class=stamp id=stamp></div><div class=tools><button onclick="zoom(1.6)">＋</button><button onclick="zoom(.625)">−</button><button onclick="resetView()" aria-label=全体表示>全国</button><button onclick="if(t||g)focusPref(t?R[t].pref:g.me);else zoom(3)">県内</button></div></div>
@@ -202,14 +216,15 @@ function draw(){
 function select(i){t=i;if(i){if(!g)focusPref(R[i].pref);else{cx=R[i].x;cy=R[i].y;z=Math.max(z,9)}}render();if(i)openPlace(i)}
 function start(){if(!t)return;g={me:R[t].pref,o:[0,...regions.map(j=>R[j].pref)],s:[0,...ids.map(()=>50)],cash:8,turn:1,log:[],news:'外交か知事決裁で最初の方針を決めよう。'};t=0;focusPref(g.me);saveGame();render()}
 function saveGame(){try{localStorage.setItem(key,JSON.stringify(g));$('save').textContent='このブラウザに自動保存済み'}catch{$('save').textContent='保存できません。この画面を開いたまま遊んでください。'}}
-function act(k,other){
+function act(k,other,plan){
 if(!g||finish())return
-let m=g.me,j=other||g.o[t],events=[],cost=[2,6,4,0,0,2,3,5][k],my='',hit=''
+let m=g.me,j=other||g.o[t],events=[],cost=k===8?plan?.budget:[2,6,4,0,0,2,3,5][k],my='',hit=''
 if(cost===undefined||g.cash<cost||k<2&&!border(m).includes(t)||k===0&&peace(j)||k===2&&g.s[m]>=100)return
 if(k>=4&&k<=6&&(!other||j===m||!count(j)||k===4&&war(j)||k===5&&peace(j)||k===6&&deal(j)>=90))return
 $('modal').close()
 g.war??={};g.until??={};g.goodwill??={}
 g.cash-=cost
+if(k===8)my=enact(plan)
 if(k===0){
  if(!war(j)){g.war[j]=true;my=nameOf(j)+'に宣戦布告。'}
  if(roll(chance(m,j))){g.o[t]=m;my+=regionName(t)+'を獲得！';if(!count(j))events.push(nameOf(j)+'勢力が消滅')}else my+=regionName(t)+'への進攻に失敗。'
@@ -232,6 +247,7 @@ if(win){g.o[x]=i;events.push(nameOf(i)+'が'+regionName(x)+'を獲得'+(!count(e
 }
 const income=count(m)?2+Math.floor(Math.sqrt(count(m)/5))+(g.industry||0):0
 g.cash+=income
+advanceDesk(events)
 for(const key in g.until)if(g.until[key]===g.turn+1&&count(+key))events.push(nameOf(+key)+'との不可侵期間が終了')
 g.news=my+' '+hit;g.log.unshift({n:g.turn,msg:g.news,events,cost,income});g.log.length=Math.min(100,g.log.length);g.turn++;if(!border(m).includes(t))t=0;saveGame();render()
 }
@@ -284,12 +300,134 @@ function confirmMove(k,x){
  const i=g.o[x]
  show(k?'合併交渉':war(i)?'進攻の確認':'宣戦布告の確認','<p>'+(k?nameOf(i)+'に合併を申し込みます。':(war(i)?'':nameOf(i)+'に宣戦布告し、')+regionName(x)+'へ進攻します。')+'</p><p>失敗しても資金を'+(k?6:2)+'消費し、1ターン進みます。</p><div class="pair"><button onclick="diplomacy('+i+','+x+')">戻る</button><button class="gold" onclick="t='+x+';act('+k+')">実行する</button></div>')
 }
+// 政策台帳：分野、案件、理由、収益・守備・成果連動の各案、行政負担の目安
+const bureaux=['総務局','財務経済局','国土整備局','産業技術局','厚生防災局','外交防衛局']
+const policies=[
+ ['政治','行政窓口の再編','窓口の混雑で申請が滞っています。','手数料の徴収を効率化','非常時の連絡網を整備','行政手続きの電子化',10],
+ ['治安','駅前の治安対策','商店街から夜間の安全確保を求められています。','商店街の夜間営業を支援','夜間巡回を増員','繁華街を再整備',5],
+ ['人口','若者の定住支援','地元で働く若者の住まいが課題です。','空き家の賃貸を促進','救援要員の住宅を確保','移住起業者を募集',5],
+ ['財政','財源の確保','財源を確保するため公有資産の活用案が届きました。','遊休地を貸し出す','備蓄倉庫を転用','公有地の開発権を入札',10],
+ ['経済','地場産業の振興','地域の企業から設備更新の相談です。','共同設備の利用を促進','補給品の生産を支援','新興企業に出資',5],
+ ['貿易','交易拠点の活用','取引先から流通の改善を求められています。','共同市場を開く','緊急物資の調達先を確保','新しい販路を開拓',10],
+ ['インフラ','幹線道路の改修','老朽化した道路で渋滞が発生しています。','有料区間を改修','緊急輸送路を補強','新たな沿道開発',20],
+ ['電力','電力供給の安定化','需要の集中に備え、供給体制を見直します。','電力損失を削減','非常用電源を配備','新型蓄電池を試験導入',15],
+ ['物流','配送網の見直し','倉庫の混雑で出荷が遅れています。','共同配送を導入','補給倉庫を分散','自動仕分け設備を試す',10],
+ ['農林水産','食料の安定供給','収穫物の保管と出荷に改善の余地があります。','産直市場を整備','非常食を備蓄','新品種の栽培を支援',5],
+ ['資源','資源の有効活用','原材料の調達費を抑える対策が必要です。','再生資材を販売','重要資材を備蓄','資源の探索調査',10],
+ ['科学技術','研究開発の支援','研究機関から共同事業の提案が届きました。','既存特許を活用','防護素材を開発','新技術を事業化',10],
+ ['社会保障','地域医療の充実','診療所の負担軽減が求められています。','医薬品の共同購入','救護班を増員','遠隔医療を試験導入',5],
+ ['防災','災害への備え','避難所の設備更新が必要です。','公共施設を共同利用','避難所を耐震補強','防災設備を産学共同開発',10],
+ ['占領地統治','統治体制の整備','地域行政の安定に向けて施策を選びます。','商業の再開を支援','警備体制を整備','復興特区を設置',15],
+ ['外交','対外交流の強化','近隣との交流方針について提案があります。','物産展を開催','危機対応の連絡員を配置','国際商談会を誘致',10],
+ ['軍事','防衛体制の見直し','装備の維持と部隊の即応性が課題です。','余剰品を売却','部隊の訓練を実施','新装備の共同生産',10],
+ ['諜報','情報分析の強化','域外の変化を早期に把握する必要があります。','市況分析を提供','警戒情報を共有','新市場の動向を調査',5]
+]
+const office=i=>Math.floor(i/3), bureau=i=>bureaux[office(i)]
+const homeCity=()=>g.o[t]===g.me?t:g.o.indexOf(g.me)
+const backDesk='<button onclick="council()">‹ 知事決裁</button>'
+function deskView(title,html){
+ show(title,'<div class="row deskbar">'+backDesk+'<small>第'+g.turn+'ターン　資金 '+g.cash+'</small></div>'+html)
+}
+function inbox(){
+ const round=Math.floor((g.turn-1)/3),end=3*round+3
+ const rows=[[7,3],[16,2],[4,1],[2,0]].map(([i,level],n)=>({i:(i+round*5)%18,level,end}))
+ if(g.cash<5)rows.unshift({i:3,level:3,end})
+ if(g.log[0]?.msg.includes('奪われた'))rows.unshift({i:16,level:3,end})
+ return rows.filter(({i},n)=>rows.findIndex(r=>r.i===i)===n&&!g.decisions?.some(d=>d.i===i&&d.at>end-3))
+}
+const urgency=['軽微','通常','重要','緊急']
 function council(foreign=false,i){
+ if(foreign)return quick(true,i)
+ if(!ready('知事決裁'))return
+ const q=inbox(),urgent=q.filter(a=>a.level>=2)
+ const menus=[['重要案件',urgent.length+'件','pending(true)'],['決裁待ち',q.length+'件（重要含む）','pending(false)'],['新規政策','6部局・18分野','catalog()'],['実施中',(g.projects||[]).length+'件','records(true)'],['決裁履歴',(g.decisions||[]).length+'件','records(false)'],['行政管理','部局・一任方針','adminDesk()']]
+ show('知事決裁','<div class="row deskbar"><b>'+nameOf(g.me)+'　'+R[homeCity()].label+'</b><span>資金 '+g.cash+'</span></div><div class="deskgrid">'+menus.map(([label,sub,fn],n)=>'<button onclick="'+fn+'"><span>'+label+'</span><small>'+sub+'</small></button>').join('')+'</div><p class="sub">今期の提案　／　第'+g.turn+'ターン</p>'+(q.length?proposal(q[0]):'今期の提案はすべて処理済みです。')+'<div class="pair"><button onclick="quick()">国内の即決</button><button onclick="quick(true)">外交の即決</button></div>')
+}
+function proposal({i,level,end}){
+ return choice('<span class="priority p'+level+'">'+urgency[level]+'</span>'+policies[i][1],bureau(i)+' ・ 第'+end+'ターンまで','draft('+i+',1)')
+}
+function pending(high){
+ const rows=inbox().filter(a=>!high||a.level>=2)
+ deskView(high?'重要案件':'決裁待ち','<small>提案は3ターンごとに更新。期限を過ぎると取り下げられます。</small>'+(rows.map(proposal).join('')||'<p>現在、該当する案件はありません。</p>'))
+}
+function catalog(){
+ deskView('新規政策',bureaux.map((b,n)=>'<div class="unit"><b>'+b+'</b><div class="fields">'+policies.slice(n*3,n*3+3).map(([label],j)=>'<button onclick="draft('+(n*3+j)+',0)">'+label+'</button>').join('')+'</div></div>').join(''))
+}
+const mandates=['状況に応じる','収益を優先','守備を優先','成果に賭ける']
+function adminDesk(){
+ deskView('行政管理','<b>部局ごとの一任方針</b><p class="sub">「一任」を選んだときだけ適用します。状況に応じる場合、基礎戦力が60未満なら守備、それ以外は収益を選択します。守備が上限なら収益に切り替えます。</p>'+bureaux.map((b,n)=>'<label class="row mandate">'+b+'<select onchange="g.mandates??={};g.mandates['+n+']=+this.value;saveGame()">'+mandates.map((v,k)=>'<option value="'+k+'" '+((g.mandates?.[n]||0)===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label>').join('')+'<p class="sub">行政ポイントは目安です。現在は決裁ごとに1ターン進みます。</p>')
+}
+let formPlan
+function draft(i,queued,restore=false){
+ const p=policies[i],q=inbox().find(a=>a.i===i)
+ if(!restore)formPlan={i,queued,city:homeCity(),budget:Math.min(4,g.cash),turn:g.turn}
+ const f=formPlan
+ deskView(p[1],'<small>'+bureau(i)+' ／ '+p[0]+'　'+(q?urgency[q.level]+'・期限 第'+q.end+'ターン':'自主政策・期限なし')+'</small><p>'+p[2]+'</p><div class="planinputs"><label>対象都市<select id="dest" onchange="formPlan.city=+this.value">'+regions.filter(x=>g.o[x]===g.me).map(x=>'<option value="'+x+'" '+(x===f.city?'selected':'')+'>'+regionName(x)+'</option>').join('')+'</select></label><label>予算（1〜9）<input type="number" inputmode="numeric" id="funds" min="1" max="'+Math.min(9,g.cash)+'" value="'+f.budget+'" oninput="formPlan.budget=+this.value;offers()"></label></div><small>行政負担の目安 '+p[6]+' pt ・ 効果は自国全体に適用</small><div id="offers" aria-live="polite"></div><button onclick="'+(queued?'pending(false)':'catalog()')+'">‹ 一覧へ</button>')
+ offers()
+}
+function validPlan(f){
+ return f&&g&&f.turn===g.turn&&g.o[f.city]===g.me&&Number.isInteger(f.budget)&&f.budget>=1&&f.budget<=Math.min(9,g.cash)
+}
+function planEffect(k,b){
+ return ['3ターン後に資金＋'+(b+Math.ceil(b*.6)+2)+'。対象都市を失うと中止。','即時に基礎戦力＋'+Math.min(100-g.s[g.me],b*2)+'（上限100）','即時判定。成功率60%で資金＋'+(b*2+4)+'、失敗時は予算を失います。'][k]
+}
+function offers(){
+ const f=formPlan,p=policies[f.i]
+ $('offers').innerHTML=validPlan(f)?[0,1,2].map(k=>choice(p[3+k],planEffect(k,f.budget),'reviewPlan('+k+')',k===1&&g.s[g.me]>=100)).join('')+choice(bureau(f.i)+'に一任',mandates[g.mandates?.[office(f.i)]||0]+' ・ 決裁前に選定案を確認','reviewPlan(3)'):'<p>所持資金の範囲で1〜9の整数を入力してください。資金不足時は「国内の即決」で交易ができます。</p>'
+}
+function reviewPlan(k){
+ const f=formPlan
+ if(!validPlan(f))return
+ f.auto=k===3
+ if(f.auto)k=(g.mandates?.[office(f.i)]|| (g.s[g.me]<60?2:1))-1
+ if(k===1&&g.s[g.me]>=100)k=0
+ f.k=k
+ const p=policies[f.i]
+ deskView('決裁の確認','<small>'+regionName(f.city)+' ／ '+bureau(f.i)+(f.auto?'に一任':'')+'</small><h3>'+p[k+3]+'</h3><p>'+planEffect(k,f.budget)+'</p><b>予算 '+f.budget+'　支出直後の資金 '+(g.cash-f.budget)+'</b><p class="sub">決裁すると1ターン進みます。</p><div class="pair"><button onclick="draft('+f.i+','+f.queued+',true)">修正する</button><button class="gold" onclick="approvePlan()">決裁する</button></div>')
+}
+function approvePlan(){
+ const f=formPlan
+ if(!validPlan(f)||![0,1,2].includes(f.k)||finish())return
+ formPlan=null
+ act(8,0,f)
+}
+function enact(f){
+ const {i,k,city,budget:b,auto}=f
+ const d={i,city,at:g.turn,b,auto,title:policies[i][3+k]}
+ if(k===0){
+  d.due=g.turn+3;d.gain=b+Math.ceil(b*.6)+2
+  ;(g.projects??=[]).push(d)
+ }else if(k===1){
+  d.result=planEffect(1,b);g.s[g.me]=Math.min(100,g.s[g.me]+b*2)
+ }else{
+  const gain=roll(60)?b*2+4:0
+  g.cash+=gain;d.result=gain?'成功・資金＋'+gain:'失敗・収入なし'
+ }
+ ;(g.decisions??=[]).unshift(d)
+ return R[city].label+'で'+d.title+(auto?'（一任）':'')+'。'+(d.result||'第'+d.due+'ターンに完了予定。')
+}
+function advanceDesk(events){
+ if(!g.projects?.length)return
+ g.projects=g.projects.filter(d=>{
+  const lost=g.o[d.city]!==g.me
+  if(!lost&&g.turn+1<d.due)return true
+  if(!lost)g.cash+=d.gain
+  const entry=g.decisions.find(x=>x.at===d.at)
+  entry.result=lost?'領土喪失で中止':'完了・資金＋'+d.gain
+  events.push(R[d.city].label+'の'+d.title+'：'+entry.result)
+  return false
+ })
+}
+function records(active){
+ const rows=active?g.projects:g.decisions
+ deskView(active?'実施中':'決裁履歴','<small>18分野の政策を表示。即決と外交の記録はタイムラインで確認できます。</small>'+(rows?.length?rows.map(d=>'<article class="feed"><small>第'+d.at+'ターン　'+R[d.city].label+' ／ '+bureau(d.i)+(d.auto?'に一任':'')+'</small><p>'+d.title+' ・ 予算 '+d.b+'</p><b>'+(d.result||'第'+d.due+'ターン完了予定　資金＋'+d.gain)+'</b></article>').join(''):'<p>該当する政策はありません。</p>'))
+}
+function quick(foreign=false,i){
  if(!ready('知事決裁'))return
  const m=g.me
  i=partner(i)
  const inc=Math.min(8,100-g.s[m])
- const tabs='<div class="pair"><button class="'+(!foreign?'gold':'')+'" onclick="council(false,'+i+')">国内</button><button class="'+(foreign?'gold':'')+'" onclick="council(true,'+i+')">外交</button></div>'
+ const tabs='<div class="pair"><button class="'+(!foreign?'gold':'')+'" onclick="quick(false,'+i+')">国内</button><button class="'+(foreign?'gold':'')+'" onclick="council(true,'+i+')">外交</button></div>'
  const context=foreign?nations(i,'council(true,+this.value)')+'<b>'+nameOf(i)+'との関係をどうする？</b>':'<b>'+(g.cash<5?'資金不足への対応':g.log[0]?.msg.includes('奪われた')?'領土喪失後の立て直し':'今期の予算配分')+'</b><p class="sub">'+nameOf(m)+'　'+count(m)+'領土 ・ 基礎戦力 '+g.s[m]+' / 100 ・ 産業投資 '+(g.industry||0)+'件</p>'
  const opts=foreign?
  choice('① 交易を提案',war(i)?'交戦中は交易できません':'受諾率 80% ・ 受諾で資金＋6、拒否なら増減なし','act(4,'+i+')',war(i))+
@@ -298,9 +436,9 @@ function council(foreign=false,i){
  choice('① 防衛部隊を強化',inc?'資金−4 ・ 基礎戦力＋'+inc+'。進攻と防衛の両方に有効':'基礎戦力は上限です','act(2)',!inc||g.cash<4)+
  choice('② 国内の交易を促進','臨時収入として資金＋4。今期の通常収入も受け取れます','act(3)')+
  choice('③ 地場産業に投資','資金−5 ・ 今期から毎ターンの収入＋1','act(7)',g.cash<5)
- show('知事決裁',tabs+context+'<p class="sub">資金 '+g.cash+'　選んだ案を即時実行し、1ターン進みます。</p>'+opts)
+ deskView('方針の即決',tabs+context+'<p class="sub">資金 '+g.cash+'　選んだ案を即時実行し、1ターン進みます。</p>'+opts)
 }
-function help(){show('遊び方','<p>外交で相手を選び、宣戦布告と進攻、合併交渉ができます。知事決裁では国内・外交の各3案から1つを選べます。タイムラインは最新100ターンの記録です。</p><p>全国285領土をすべて自分の色にすると勝利。領土がなくなると敗北です。</p><p>人口と面積の概数で各県を5〜8領土に配分。領土名は地域を代表する市区町村です。境界とラベルの位置はゲーム用の概略です。金色の点が示す初期本拠を失っても残りの領土で継続できます。</p><p>都市名や領土をタップすると、都市名と現在の所属が表示されます。自国領では経済力・食料・インフラ・技術力・電力・軍事力を各100点満点で表示します。値はゲーム用の固定値で、現在の戦力や収入の計算には使いません。×で閉じても選択は残ります。選択後に＋でその県を拡大できます。地図は一部の離島を省略。北海道と青森、鹿児島と沖縄などは海路で隣接します。</p><p><b>進攻</b> は隣接する1領土を獲得。<b>合併交渉</b> は相手の全領土を獲得。失敗しても費用はかかります。</p><p>戦力は基礎値（50〜100）に領土数の平方根×5を足して四捨五入。強化で基礎値が8上がります。交易は追加収入です。</p><p>1行動で1ターン。最大10勢力が動き、終了時に資金が2＋（領土数÷5）の平方根（切り捨て）＋産業投資件数増えます。最初の2ターンは攻撃されません。以降は毎ターン最大1回攻撃されます。</p>')}
+function help(){show('遊び方','<p>外交で相手を選び、宣戦布告と進攻、合併交渉ができます。知事決裁の「新規政策」から対象都市と予算を指定し、3案または一任を選びます。決裁と即決は各1ターン。実施中の都市を失うと政策は中止されます。国内・外交の即決も利用できます。タイムラインは最新100ターンの記録です。</p><p>全国285領土をすべて自分の色にすると勝利。領土がなくなると敗北です。</p><p>人口と面積の概数で各県を5〜8領土に配分。領土名は地域を代表する市区町村です。境界とラベルの位置はゲーム用の概略です。金色の点が示す初期本拠を失っても残りの領土で継続できます。</p><p>都市名や領土をタップすると、都市名と現在の所属が表示されます。自国領では経済力・食料・インフラ・技術力・電力・軍事力を各100点満点で表示します。値はゲーム用の固定値で、現在の戦力や収入の計算には使いません。×で閉じても選択は残ります。選択後に＋でその県を拡大できます。地図は一部の離島を省略。北海道と青森、鹿児島と沖縄などは海路で隣接します。</p><p><b>進攻</b> は隣接する1領土を獲得。<b>合併交渉</b> は相手の全領土を獲得。失敗しても費用はかかります。</p><p>戦力は基礎値（50〜100）に領土数の平方根×5を足して四捨五入。強化で基礎値が8上がります。交易は追加収入です。</p><p>1行動で1ターン。最大10勢力が動き、終了時に資金が2＋（領土数÷5）の平方根（切り捨て）＋産業投資件数増えます。最初の2ターンは攻撃されません。以降は毎ターン最大1回攻撃されます。</p>')}
 function ranking(){show('勢力一覧',g?alive().map((i,n)=>'<div class=line><b>'+(n+1)+'　'+nameOf(i)+(i===g.me?'（自分）':'')+'</b>　'+count(i)+'領土'+(i===g.me?'　戦力 '+power(i):'')+'<br><small>'+ids.filter(p=>P[p].regions.some(x=>g.o[x]===i)).map(p=>short(p)+' '+P[p].regions.filter(x=>g.o[x]===i).length+'/'+P[p].regions.length).join('・')+'</small></div>').join(''):'開始後に順位を表示します')}
 function restart(){if(!g)return clearGame();show('最初から遊びますか？','<p>現在のセーブデータが消えます。</p><button onclick="clearGame()">データを消してやり直す</button>')}
 function clearGame(){$('modal').close();g=null;t=0;try{localStorage.removeItem('retto47_v1');localStorage.removeItem(key)}catch{}$('save').textContent='';resetView();render()}
