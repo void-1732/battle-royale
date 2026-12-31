@@ -85,7 +85,10 @@ dialog>.row button{padding:7px 11px}
 .ap progress::-webkit-progress-bar{background:#081827}.ap progress::-webkit-progress-value{background:#7cdbc3}
 #body .endMonth{background:#f1c879;color:#142032;border-color:#ffe4a0;font-size:15px}#body .endMonth small{color:#46371a}
 .fields button small{display:block;font-size:11px;margin-top:3px}
-.job{margin-top:12px}.job h3,.job p{margin:6px 0}.job .fields{margin-top:9px}.warning{color:#ffbd94;font-size:13px}.job small{line-height:1.6}</style>
+.job{margin-top:12px}.job h3,.job p{margin:6px 0}.job .fields{margin-top:9px}.warning{color:#ffbd94;font-size:13px}.job small{line-height:1.6}.fiscal .gold{width:100%;min-height:42px;margin:6px 0}.fiscal hr{border:none;border-top:1px solid #37506a;margin:14px 0}
+.fiscal .financeNav{margin:10px 0}.financeNav button{padding:10px;text-align:center}
+.fiscal .financeNav .gold{background:#f1c879;color:#142032;margin:0}.fiscal .pair button{min-width:0}.fiscal label select{min-height:42px}
+</style>
 <main><header><h1>◈ 列島争覇</h1><div id="info"></div></header>
 <div class=sea><svg id=map aria-label="日本地図"></svg><div id="pin" hidden></div><aside id="place" hidden role="dialog" aria-labelledby="cityTitle" aria-live="polite"><button type="button" aria-label="都市情報を閉じる" onclick="hidePlace()">×</button><div id="placeBody"></div></aside><div class=stamp id=stamp></div><div class=tools><button onclick="zoom(1.6)">＋</button><button onclick="zoom(.625)">−</button><button onclick="resetView()" aria-label=全体表示>全国</button><button onclick="if(t||g)focusPref(t?R[t].pref:g.me);else zoom(3)">県内</button></div></div>
 <div id="panel"></div>
@@ -104,7 +107,7 @@ try{g=JSON.parse(localStorage.getItem(key))
 if(!g){const old=JSON.parse(localStorage.getItem('retto47_v1'));if(old?.o?.length===48){g={...old,o:[0,...regions.map(j=>old.o[R[j].pref])],news:'旧版の領土を285区に引き継ぎました。'};localStorage.setItem(key,JSON.stringify(g))}}
 }catch{}
 const count=i=>g.o.filter(x=>x===i).length,alive=()=>ids.filter(i=>count(i)).sort((a,b)=>count(b)-count(a)||power(b)-power(a)),border=i=>regions.filter(j=>g.o[j]!=i&&A[j].some(k=>g.o[k]===i)),power=i=>Math.round(g.s[i]+5*Math.sqrt(count(i))),chance=(i,j)=>Math.max(18,Math.min(91,55+power(i)-power(j))),deal=j=>Math.max(10,Math.min(90,45+(g.goodwill?.[j]||0)+Math.round((power(g.me)-power(j))/2)-2*Math.max(0,count(j)-5))),roll=n=>Math.random()*100<n
-function finish(){return g&&[0,regions.length].includes(count(g.me))}
+function finish(){return g&&(!!g.bankrupt||[0,regions.length].includes(count(g.me)))}
 const place=$('place'),pin=$('pin')
 function hidePlace(){place.hidden=pin.hidden=true}
 const attrNames=['経済力','食料','インフラ','技術力','電力','軍事力']
@@ -145,12 +148,259 @@ function newCity(id){
 function newCountry(i){
  return {id:i,name:nameOf(i),cash:i===g.me?g.cash:6+i%6,debt:3+i%9,rate:0.5+(i%6)*.25,currency:100,prices:1+i%4*.3,support:55+i%17,food:0,reserves:{},income:0,outgo:0}
 }
+// 国家財政。現金の単位未満の税収は翌月へ繰り越す。
+const ownState=()=>g.world.states[g.me]
+const treasury=()=>g.fiscal
+const reforms=['通常運営','行政の電子化','住民参加制度','歳出監査']
+const stances=['中立','通貨供給拡大','通貨供給抑制']
+const taxLabels=['所得税','法人税','消費税']
+function initFinance(){
+ const s=ownState()
+ if(!g.fiscal){
+  g.fiscal={tax:[10,20,10],carry:0,admin:0,mode:0,reform:0,stim:0,cuts:0,
+   gold:0,fx:0,late:0,loans:[],last:null,issued:0,since:g.turn}
+  if(s.debt)treasury().loans.push(contract('bond',0,s.debt,24,s.rate+1))
+ }
+ syncDebt()
+}
+function contract(kind,peer,amount,term,rate){
+ return {kind,peer,amount,rate,start:g.turn,due:g.turn+term,fee:Math.max(1,Math.ceil(amount*rate*term/1200)),id:++treasury().issued}
+}
+const owes=d=>d.kind!=='lend'
+const sumOf=(xs,fn)=>xs.reduce((v,x)=>v+fn(x),0)
+function totalDebt(){return sumOf(treasury().loans.filter(owes),d=>d.amount)}
+function syncDebt(){
+ const s=ownState(),f=treasury()
+ s.debt=totalDebt()
+ const burden=s.debt/Math.max(1,s.land.length)
+ s.grade=g.bankrupt?'D':f.late?'C':burden>3?'B':burden>2?'BBB':burden>1?'A':'AA'
+ s.revenue=budget().net
+}
+function headroom(){
+ const f=treasury(),s=ownState()
+ return f.late||f.cuts?0:Math.max(0,Math.min(60,10+3*s.land.length+Math.floor(s.attr[0]/10))-totalDebt())
+}
+function budget(tax=treasury().tax){
+ const s=ownState(),f=treasury()
+ const [personal,business,sales]=tax
+ const scale=Math.sqrt(s.land.length/6)*limits(.75+s.attr[0]/200,.7,1.3)
+ const parts=[personal*.18*scale,business*.09*scale*limits(1.02-(business-20)*.01-s.rate*.02,.5,1.1),sales*.14*scale]
+ const raw=parts.reduce((a,b)=>a+b,0)
+ const taxIn=Math.floor(raw+f.carry)
+ const other=(g.industry||0)+(f.stim?1:0)
+ const publicCost=Math.max(0,2+Math.floor(s.land.length/12)+f.admin-Number(f.reform===3)-Number(f.cuts>0))
+ return {parts,raw,taxIn,other,publicCost,net:taxIn+other-publicCost}
+}
+function dueNow(){
+ return sumOf(treasury().loans.filter(d=>owes(d)&&d.due<=g.turn+1),d=>d.amount+d.fee)
+}
+function marketPrice(asset){
+ const s=ownState()
+ return limits(iround((asset==='gold'?800+100*Math.sin(g.turn/4):500)/s.currency),2,30)
+}
+function settleFinance(events){
+ const f=treasury(),s=ownState(),b=budget()
+ f.carry=b.raw+f.carry-b.taxIn
+ const income=b.taxIn+b.other
+ g.cash+=income
+ let paid=0,received=0,interest=0,principal=0
+ // 貸付の回収を自国の返済に先行。消滅した相手への借入債務は残す。
+ for(const d of f.loans.filter(x=>!owes(x)&&x.due<=g.turn+1)){
+  const peer=g.world.states[d.peer],claim=d.amount+d.fee
+  const got=count(d.peer)?Math.min(peer.cash,claim):0
+  peer.cash-=got;peer.debt=Math.max(0,peer.debt-d.amount)
+  g.cash+=got;received+=got;d.closed=true
+  events.push(nameOf(d.peer)+'から資金'+got+'を回収'+(got<claim?'。回収不能 '+(claim-got):''))
+ }
+ const running=b.publicCost+(f.unpaid||0)
+ const paidRunning=Math.min(g.cash,running)
+ g.cash-=paidRunning;paid+=paidRunning;f.unpaid=running-paidRunning
+ for(const d of f.loans.filter(x=>owes(x)&&x.due<=g.turn+1).sort((a,b)=>a.due-b.due)){
+  const fee=Math.min(g.cash,d.fee),amount=Math.min(g.cash-fee,d.amount)
+  g.cash-=fee+amount;paid+=fee+amount;interest+=fee;principal+=amount
+  d.fee-=fee;d.amount-=amount;d.closed=!d.amount&&!d.fee
+  if(d.peer&&count(d.peer))g.world.states[d.peer].cash+=amount+fee
+  events.push((d.peer?nameOf(d.peer)+'へ返済':'国債償還')+' 元本 '+amount+'・利息 '+fee)
+ }
+ f.loans=f.loans.filter(x=>!x.closed)
+ const overdue=f.unpaid+dueNow()
+ f.late=overdue?f.late+1:0
+ if(f.late)events.push('支払不足 '+overdue+'。未払いが連続'+f.late+'か月（3か月で破綻）')
+ if(f.late>=3){g.bankrupt=true;events.push('財政破綻。行政費または債務の未払いが3か月続きました。')}
+ f.last={tax:b.taxIn,other:b.other,paidRunning,interest,principal,received,raised:g.officeMonth.raised||0}
+ events.push('税収 '+b.taxIn+'・行政費支払 '+paidRunning+'・元利返済 '+(principal+interest))
+ return {income,paid}
+}
+function monetaryUpdate(stress){
+ const s=ownState(),f=treasury(),[p,b,c]=f.tax
+ const stance=[0,1,-1][f.mode]
+ const target=2+stress*1.25+stance*2+(f.stim?1:0)-(f.cuts?1:0)-(s.rate-1)*.6+(c-10)*.12
+ s.prices=limits(iround((s.prices*.65+target*.35)*10)/10,-5,25)
+ s.currency=limits(iround(100+(s.attr[0]-50)/3+s.rate*2-s.prices*3-stance*6-totalDebt()/3+Math.min(6,f.fx)),35,175)
+ s.support=limits(s.support+Math.sign(s.happy-s.support)+Number(f.reform===2)+Number(f.stim>0)-Number(f.cuts>0)*2-Number(f.late>0)*4-iround((p+c-20)/12)-Number(s.prices>5))
+ if(f.stim)f.stim--
+ if(f.cuts)f.cuts--
+ syncDebt()
+}
+function taxPressure(){
+ const f=treasury()
+ return iround((f.tax[0]+f.tax[2]-20)*.45)+Number(f.cuts>0)*6+Number(f.reform===3)*3-Number(f.stim>0)*5
+}
+function finWarning(){
+ const f=treasury(),pending=dueNow()+(f.unpaid||0),balance=g.cash+budget().net-pending
+ if(!pending&&balance>=0&&!f.late)return ''
+ return '<p class="warning">月末の支払期限分 '+pending+' ／ 支払後の見込み '+balance+'（事業・貸付回収前）'+(f.late?'。未払い '+f.late+'か月目。あと'+(3-f.late)+'か月続くと財政破綻。':'')+'</p>'
+}
+function finLink(){
+ return '<button class="overview" onclick="fiscalPage()">財政・金融・政治 ›<small>税収 '+budget().taxIn+' ・ 債務 '+totalDebt()+' ・ '+ownState().grade+'</small></button>'+finWarning()
+}
+const fiscalTabs=['予算・税率','国債・融資','金融・準備','政治・対策']
+function picker(label,id,arr,v,change=''){
+ return '<label class="row mandate">'+label+'<select id="'+id+'" onchange="'+change+'">'+arr.map(([key,title])=>'<option value="'+key+'" '+(key===v?'selected':'')+'>'+title+'</option>').join('')+'</select></label>'
+}
+const rangeFin=(n,step=1,start=0,suffix='')=>Array.from({length:n},(_,i)=>[start+i*step,(start+i*step)+suffix])
+const valFin=id=>Number($(id).value)
+function taxDisplay(){
+ const x=[0,1,2].map(i=>valFin('tax'+i)),b=budget(x)
+ $('estimate5').textContent='変更後の今月の税収 '+b.taxIn+' ／ 通常収支 '+b.net
+}
+const finButtons=(label,k)=>'<button class="gold" onclick="reviewFinance(\''+k+'\')">'+label+'</button>'
+function fiscalPage(tab=0,peer=0,note=''){
+ if(!ready('財政・金融・政治'))return
+ const s=ownState(),f=treasury(),b=budget(),r=f.last
+ let h='<div class="row"><b>'+monthLabel()+'　残り '+available()+' pt</b><small>格付け '+s.grade+'・債務 '+s.debt+'</small></div>'+
+ '<div class="deskgrid financeNav">'+fiscalTabs.map((label,i)=>'<button class="'+(tab===i?'gold':'')+'" onclick="fiscalPage('+i+')">'+label+'</button>').join('')+'</div>'+finWarning()+(note?'<p role="status" class="warning">'+note+'</p>':'')
+ if(tab===0){
+  h+=ledger('今月の見込み（事業費・元利返済前）',[['税収',b.taxIn],...b.parts.map((n,i)=>[taxLabels[i]+'（概算）',n.toFixed(2)]),['産業投資・景気対策',b.other],['行政費',b.publicCost],['通常収支',b.net],['行政費の未払い',f.unpaid||0],['今月末までの元利返済',dueNow()]])+
+   '<b>税率の変更</b>'+taxLabels.map((label,i)=>picker(label,'tax'+i,rangeFin([9,11,7][i],5,0,'%'),f.tax[i],'taxDisplay()')).join('')+
+   '<p class="sub" id="estimate5">所得税・消費税は満足度、法人税は経済力に影響します。税収の端数は翌月に繰り越します。</p>'+finButtons('税率を確認','tax')+
+   '<hr>'+picker('毎月の行政予算','regular',rangeFin(4),f.admin)+'<small>資金1につき翌月の行政力＋10 pt。今月から毎月支払います。</small>'+finButtons('行政予算を確認','admin')
+  if(r)h+=ledger('前月の資金移動',[['税収',r.tax],['産業投資・景気対策',r.other],['国債発行・借入',r.raised],['貸付回収',r.received],['その他入金',s.income-r.tax-r.other-r.raised-r.received],['行政費',r.paidRunning],['返済元本',r.principal],['利息',r.interest],['政策・売買など',s.outgo-r.paidRunning-r.principal-r.interest],['総入金',s.income],['総支出',s.outgo],['差引',s.income-s.outgo]])
+ }else if(tab===1){
+  const partners=alive().filter(i=>i!==g.me&&!war(i))
+  if(!partners.includes(peer))peer=partners[0]
+  h+='<b>新規調達枠　'+headroom()+'</b><p class="sub">固定年利・満期一括払い。利息は契約ごとに資金1単位で切り上げ。延滞・財政再建中は新規調達できません。</p>'+
+   picker('元本','principal',rangeFin(20,1,1),5)+picker('期間','term',[[12,'12か月'],[24,'24か月'],[36,'36か月']],12)+finButtons('国債を発行','bond')
+  if(peer)h+=picker('交戦国を除く相手','partner5',partners.map(i=>[i,nameOf(i)]),peer)+'<div class="pair">'+finButtons('借り入れる','borrow')+finButtons('貸し付ける','lend')+'</div>'
+  h+='<p class="sub">貸付は相手の資金不足・消滅で回収できない場合があります。国債・借入は期限前でも契約利息込みで返済できます。</p>'
+  for(const d of f.loans){
+   const label=(d.peer?nameOf(d.peer)+(owes(d)?'から借入':'へ貸付'):'国債')+'　'+(d.due<=g.turn?'延滞中':monthLabel(d.due))
+   h+=choice(label,'残元本 '+d.amount+' ・ 利息 '+d.fee+' ・ 年率 '+d.rate+'%'+(owes(d)?'　全額返済 ›':''),"reviewFinance('repay',"+d.id+")",!owes(d))
+  }
+  if(!f.loans.length)h+='<p>契約はありません。</p>'
+ }else if(tab===2){
+  h+=ledger('中央銀行',[['通貨',s.name+'円'],['通貨指数',s.currency],['物価上昇率',s.prices.toFixed(1)+'%'],['政策金利',s.rate+'%']])+
+   picker('政策金利','rate5',rangeFin(33,.25,0,'%'),s.rate)+picker('通貨政策','mode5',stances.map((x,i)=>[i,x]),f.mode)+
+   '<small>利上げは物価上昇を抑え、新規調達コストを上げます。供給拡大は景気を刺激し、通貨安の要因になります。</small>'+finButtons('金融政策を確認','money')+
+   '<hr>'+picker('売買口数','lots5',rangeFin(10,1,1),1)
+  for(const a of ['fx','gold']){
+   const price=marketPrice(a)
+   h+='<b>'+(a==='fx'?'外貨準備':'金')+'　'+f[a]+'口</b><p class="sub">1口の購入 '+price+' ／ 売却 '+(price-1)+'</p><div class="pair">'+finButtons('購入',a+'Buy')+finButtons('売却',a+'Sell')+'</div>'
+  }
+ }else{
+  h+=ledger('政治状況',[['知事支持率',s.support+'%'],['満足度',s.happy+'%'],['制度',reforms[f.reform]],['景気対策',f.stim+'か月'],['財政再建',f.cuts+'か月']])+
+   picker('政治制度','reform5',reforms.map((x,i)=>[i,x]),f.reform)+'<small>電子化は翌月から行政力＋10。住民参加は毎月支持率＋1。歳出監査は毎月の行政費を1削減し、満足度の目標値を3下げます。</small>'+finButtons('制度改革を確認','reform')+
+   choice('緊急経済対策','資金4。3か月間、毎月収入＋1、満足度と支持率を改善。物価上昇の要因。',"reviewFinance('stim')",!!f.stim)+
+   choice('財政再建','6か月間、毎月の行政費を1削減。新規調達を停止し、満足度と支持率が低下。',"reviewFinance('cuts')",!!f.cuts)
+ }
+ deskView('財政・金融・政治','<div class="fiscal">'+h+'<p class="sub">行政費と返済の未払いが3か月続くと財政破綻でゲーム終了。金・外貨は手動売却です。</p></div>')
+}
+let pendingFinance=null
+function reviewFinance(k,id=0){
+ pendingFinance=null
+ const s=ownState(),f=treasury()
+ let tab=0,pt=10,cost=0,gain=0,label='',detail='',apply,peer=0
+ const fail=reason=>fiscalPage(tab,peer,reason)
+ if(k==='tax'){
+  const x=[0,1,2].map(i=>valFin('tax'+i))
+  if(x.some((v,i)=>v<0||v>[40,50,30][i]||v%5!==0))return
+  label='税率変更';detail=x.map((v,i)=>taxLabels[i]+' '+v+'%').join(' ／ ')+'。今月の税収見込み '+budget(x).taxIn
+  apply=()=>f.tax=x
+ }else if(k==='admin'){
+  const n=valFin('regular')
+  if(![0,1,2,3].includes(n))return
+  label='行政予算変更';detail='毎月の追加支出 '+n+'、翌月から行政力＋'+n*10+' pt'
+  apply=()=>f.admin=n
+ }else if(['bond','lend','borrow'].includes(k)){
+  tab=1
+  const n=valFin('principal'),term=valFin('term')
+  if(!Number.isInteger(n)||n<1||n>20||![12,24,36].includes(term))return
+  peer=k==='bond'?0:valFin('partner5')
+  const other=g.world.states[peer]
+  if(k!=='bond'&&(!other||peer===g.me||war(peer)||!count(peer)))return fail('この相手とは契約できません。')
+  if(k!=='lend'&&n>headroom())return fail('調達枠を超えています。現在の上限は '+headroom()+' です。')
+  if(k==='borrow'&&other.cash<n+2)return fail('相手国が融資を見送りました。金額を下げるか、相手を変更してください。')
+  if(k==='lend'&&(f.late||other.debt+n>other.land.length*5+10))return fail('延滞または相手国の借入上限により貸し付けできません。')
+  const rate=k==='lend'?other.rate+2:s.rate+({AA:1,A:2,BBB:3,B:5}[s.grade]||6)+(k==='borrow'?1:0)
+  const fee=Math.ceil(n*rate*term/1200)
+  label=peer?other.name+(k==='lend'?'へ貸付':'から借入'):'国債発行'
+  detail='元本 '+n+' ・ 固定年利 '+rate+'% ・ 利息 '+fee+'。'+monthLabel(g.turn+term)+' に合計 '+(n+fee)+(k==='lend'?' を回収予定。回収不能のリスクがあります。':' を返済。')
+  if(k==='lend')cost=n
+  else gain=n
+  apply=()=>{
+   f.loans.push(contract(k,peer,n,term,rate))
+   if(other){other.cash+=cost-gain;if(k==='lend')other.debt+=n}
+   if(gain)g.officeMonth.raised=(g.officeMonth.raised||0)+gain
+  }
+ }else if(k==='repay'){
+  tab=1
+  const d=f.loans.find(x=>x.id===id&&owes(x))
+  if(!d)return
+  label=(d.peer?nameOf(d.peer)+'へ返済':'国債償還')
+  cost=d.amount+d.fee;pt=5;detail='元本 '+d.amount+' と利息 '+d.fee+' を全額支払います。'
+  apply=()=>{if(d.peer&&count(d.peer))g.world.states[d.peer].cash+=cost;f.loans=f.loans.filter(x=>x!==d)}
+ }else if(k==='money'){
+  tab=2
+  const rate=valFin('rate5'),mode=valFin('mode5')
+  if(rate<0||rate>8||rate%.25!==0||!stances[mode])return
+  label='金融政策変更';detail=stances[mode]+' ・ 政策金利 '+rate+'%。既存の契約金利は変わりません。'
+  apply=()=>{s.rate=rate;f.mode=mode}
+ }else if(/^(fx|gold)(Buy|Sell)$/.test(k)){
+  tab=2;pt=5
+  const asset=k.startsWith('fx')?'fx':'gold',n=valFin('lots5'),buy=k.endsWith('Buy')
+  if(!Number.isInteger(n)||n<1||n>10)return
+  if(!buy&&n>f[asset])return fail('保有口数が不足しています。')
+  label=(asset==='fx'?'外貨':'金')+(buy?'購入':'売却')
+  if(buy)cost=n*marketPrice(asset)
+  else gain=n*(marketPrice(asset)-1)
+  detail=n+'口 ・ 取引後の保有 '+(f[asset]+(buy?n:-n))+'口'
+  apply=()=>f[asset]+=buy?n:-n
+ }else if(k==='reform'){
+  tab=3;pt=20
+  const v=valFin('reform5')
+  if(!reforms[v]||v===f.reform)return fail('現在と異なる制度を選んでください。')
+  label='政治制度改革';detail=reforms[v];cost=2
+  apply=()=>f.reform=v
+ }else if(k==='stim'||k==='cuts'){
+  tab=3
+  if(f[k])return fail('実施中です。')
+  label=k==='stim'?'緊急経済対策':'財政再建'
+  cost=k==='stim'?4:0;detail=k==='stim'?'今月から3か月間の景気対策':'今月から6か月間の歳出削減と新規調達停止'
+  apply=()=>f[k]=k==='stim'?3:6
+ }else return
+ if(cost>g.cash)return fail('資金が '+(cost-g.cash)+' 不足しています。')
+ if(pt>available())return fail('行政力が '+(pt-available())+' pt不足しています。')
+ const turn=g.turn,origin=g
+ pendingFinance=()=>{
+  if(g!==origin||finish()||turn!==g.turn||cost>g.cash||pt>available())return
+  apply();g.cash+=gain-cost;s.cash=g.cash;syncDebt()
+  const msg=label+'　'+detail+(gain?'　資金＋'+gain:'')
+  book('finance',msg,cost,pt);fiscalPage(tab,peer,'決裁済み　'+msg)
+ }
+ deskView('決裁の確認','<b>'+label+'</b><p>'+detail+'</p>'+ledger('決裁後',[['保有資金',g.cash+' → '+(g.cash+gain-cost)],['行政力',available()+' → '+(available()-pt)+' pt']])+'<div class="pair"><button onclick="pendingFinance=null;fiscalPage('+tab+','+peer+')">戻る</button><button class="gold" onclick="confirmFinance()">決裁する</button></div>')
+}
+function confirmFinance(){
+ const action=pendingFinance
+ pendingFinance=null
+ if(action)action()
+}
+
 function initWorld(){
  initJobs()
- if(g.world?.version===2){openOffice();return}
+ if(g.world?.version===2){initFinance();openOffice();return}
  g.world={version:2,cities:[null,...regions.map(newCity)],states:[null,...ids.map(newCountry)]}
  refreshWorld(false)
- openOffice()
+ initFinance();openOffice()
 }
 function updateCity(id,c,step,month){
  const moved=c.owner!==g.o[id]
@@ -217,9 +467,13 @@ function refreshWorld(step,before=0,cost=0){
   for(const id of land){
    const c=cities[id]
    if(step){
-    const target=limits(80-c.unemployment*2-stress*7-(c.power<c.need?3:0)-(100-c.stable)*.22)
+    const target=limits(80-(i===g.me?taxPressure():0)-c.unemployment*2-stress*7-(c.power<c.need?3:0)-(100-c.stable)*.22)
     c.happy=limits(c.happy+Math.sign(target-c.happy))
     const shifts=[iround((c.happy-60)/6)-stress,iround((c.crop/c.eaten-1)*7),iround((c.stable-90)/8),Math.min(6,Math.floor(g.turn/12)),iround((c.power/c.need-1)*8),iround((g.s[i]-50)/6)]
+    if(i===g.me){
+     const f=treasury()
+     shifts[0]+=iround((20-f.tax[1])*.3)+(f.stim?4:0)+(f.mode===1?2:f.mode===2?-2:0)-iround((s.rate-1)*.8)
+    }
     c.attr=c.base.map((x,k)=>limits(x+c.boost[k]+shifts[k]))
    }
   }
@@ -231,11 +485,14 @@ function refreshWorld(step,before=0,cost=0){
    if(i!==g.me){
     s.income=s.revenue;s.outgo=Math.min(s.cash+s.income,2+stress+Math.floor(land.length/8));s.cash+=s.income-s.outgo
    }
+   if(i===g.me)monetaryUpdate(stress)
+   else{
    s.prices=iround((1+stress*1.4+s.jobless/(s.employed+s.jobless)*10)*10)/10
    s.currency=limits(iround(100+s.attr[0]/5-s.prices*2-s.debt/3),30,200)
    s.support=limits(s.support+Math.sign(s.happy-s.support))
   }
-  s.grade=s.debt<=s.cash?'AA':s.debt<=s.cash*2?'A':'BBB'
+  }
+  if(i!==g.me||!step)s.grade=s.debt<=s.cash?'AA':s.debt<=s.cash*2?'A':'BBB'
  }
 }
 function policyBoost(d){
@@ -262,13 +519,13 @@ function statBook(id=0){
   html+=supply(c)+ledger('産業と施設',[['主要産業',c.sector],['企業数',fmt(c.companies)+' 社'],['埋蔵資源',c.mineral+' '+fmt(c.ore)+' t'],['既存施設',c.assets.join('・')],['建設中',c.building.join('・')||'なし'],['その他の実施政策',c.works.map(d=>d.title+'（'+(d.paused?'一時停止':monthLabel(d.due))+'）').join('、')||'なし']])
  }else{
   html+=ledger('国家概要',[['首都',R[s.capital].label],['領土',s.land.length+' 都市'],['前月の出生・死亡',fmt(s.births)+' ／ '+fmt(s.deaths)+' 人'],['支持率',s.support+'%'],['残り行政力',available()+' / '+s.admin+' pt'],['雇用者数',fmt(s.employed)+' 人'],['失業率',(100*s.jobless/(s.employed+s.jobless)).toFixed(1)+'%']])
-  html+=ledger('財政　／　資金単位',[['保有資金',fmt(s.cash)],['前月歳入（臨時含む）',fmt(s.income)],['前月歳出',fmt(s.outgo)],['前月収支',fmt(s.income-s.outgo)],['通常収入の見込み',s.revenue],['国債残高',s.debt],['信用格付け',s.grade],['政策金利',s.rate+'%'],['通貨指数',s.currency],['物価上昇率',s.prices.toFixed(1)+'%']])
+  html+=ledger('財政　／　資金単位',[['保有資金',fmt(s.cash)],['前月総入金（調達含む）',fmt(s.income)],['前月総支出',fmt(s.outgo)],['前月収支',fmt(s.income-s.outgo)],['通常収支の見込み',s.revenue],['国債残高',sumOf(treasury().loans.filter(d=>d.kind==='bond'),d=>d.amount)],['他国からの借入',sumOf(treasury().loans.filter(d=>d.kind==='borrow'),d=>d.amount)],['信用格付け',s.grade],['政策金利',s.rate+'%'],['通貨指数',s.currency],['物価上昇率',s.prices.toFixed(1)+'%']])
   html+=supply(s)+ledger('国内備蓄',[['食料',fmt(s.food)+' t'],['食料不足',fmt(s.shortage)+' t'],...Object.entries(s.reserves).map(([k,v])=>[k,fmt(v)+' t'])])
   const ties=Object.entries(s.relations)
   html+=ledger('外交関係',[['中立',ties.filter(([,r])=>r==='中立').length+' か国'],...ties.filter(([,r])=>r!=='中立').map(([k,r])=>[nameOf(+k),r])])
  }
  html+=ledger(c?'都市の6属性':'6属性の人口加重平均',attrNames.map((a,k)=>[a,focus.attr[k]+' / 100']))
- html+='<p class="sub">1ターン＝1か月。初回の前月実績は0です。食料は国内備蓄で補い、食料・電力の不足は満足度に影響します。財政・施設の詳細な運用は今後の段階で追加します。</p>'
+ html+='<p class="sub">1ターン＝1か月。初回の前月実績は0です。食料は国内備蓄で補い、食料・電力の不足は満足度に影響します。税率や国債は知事決裁の「財政・金融・政治」で変更できます。</p>'
  deskView(c?'都市統計':'国家統計',html)
 }
 const policyAssets={4:'共同設備',5:'共同市場',6:'有料道路',9:'産直市場',14:'商業施設'}
@@ -282,7 +539,8 @@ function capacity(s){
   if(R[id].pref!==s.id)occupied++
  }
  const burden=occupied*4
- return {tech,facilities,occupied,burden,base:Math.max(20,50+tech+facilities-burden)}
+ const fiscalBonus=s.id===g.me&&g.fiscal?10*(g.fiscal.admin+Number(g.fiscal.reform===1)):0
+ return {tech,facilities,occupied,burden,fiscalBonus,base:Math.max(20,50+tech+facilities-burden)+fiscalBonus}
 }
 function openOffice(){
  const state=g.world.states[g.me]
@@ -313,7 +571,7 @@ function book(k,msg,cost,pt){
  a.used+=pt;a.out+=cost
  const s=g.world.states[g.me]
  s.cash=g.cash
- s.revenue=2+Math.floor(Math.sqrt(s.land.length/5))+(g.industry||0)
+ syncDebt()
  g.news=msg
  saveGame();render()
 }
@@ -325,7 +583,7 @@ function fundOffice(){
 }
 function officePanel(){
  const a=g.officeMonth
- return adminBar()+ledger('今月の行政能力',[['基礎','50 pt'],['技術力','＋'+a.tech+' pt'],['庁舎・支所','＋'+a.facilities+' pt'],['占領地 '+a.occupied+' 都市','−'+a.burden+' pt'],['追加予算','＋'+a.extra*10+' pt']])+
+ return adminBar()+ledger('今月の行政能力',[['基礎','50 pt'],['経常予算・制度','＋'+(a.fiscalBonus||0)+' pt'],['技術力','＋'+a.tech+' pt'],['庁舎・支所','＋'+a.facilities+' pt'],['占領地 '+a.occupied+' 都市','−'+a.burden+' pt'],['追加予算','＋'+a.extra*10+' pt']])+
  '<p class="sub">技術力の約3分の1を加算。庁舎は5、支所は2、占領地は−4 pt。基本枠は最低20 pt。未使用分と追加分は翌月に持ち越しません。</p>'+
  choice('今月の枠を10 pt増やす','資金 −1 ・ 月3回まで（残り'+(3-a.extra)+'回）','fundOffice()',a.extra>=3||g.cash<1)+dispatches()
 }
@@ -333,7 +591,7 @@ function monthEndButton(){
  return '<button class="overview endMonth" onclick="waitMonth()">翌月へ ›<small>'+monthLabel(g.turn+1)+' に進む</small></button>'
 }
 function waitMonth(){
- deskView('翌月へ',adminBar()+jobSummary()+'<p>今月の決裁を締め切り、他国の行動・通常収入・政策の進捗をまとめて処理します。残りのポイントは繰り越せません。</p><button class="gold" onclick="act(9)">翌月に進む</button>'+dispatches())
+ deskView('翌月へ',adminBar()+finWarning()+jobSummary()+'<p>今月の決裁を締め切り、他国の行動・税収・行政費・返済・政策の進捗をまとめて処理します。残りのポイントは繰り越せません。</p><button class="gold" onclick="act(9)">翌月に進む</button>'+dispatches())
 }
 function quickChoice(k,title,description,action,off=false){
  const why=blocked(k)
@@ -493,11 +751,11 @@ let x=(war(i)&&opts.find(o=>g.o[o]===m))||opts[Math.floor(Math.random()*opts.len
 if(enemy===m){attacked=true;if(!war(i)){g.war[i]=true;events.push(nameOf(i)+'が自国に宣戦布告')}hit=win?regionName(x)+'を'+nameOf(i)+'に奪われた。':nameOf(i)+'の進攻を撃退！'}
 if(win){g.o[x]=i;events.push(nameOf(i)+'が'+regionName(x)+'を獲得'+(!count(enemy)?'（'+nameOf(enemy)+'勢力消滅）':''))}
 }
-const income=count(m)?2+Math.floor(Math.sqrt(count(m)/5))+(g.industry||0):0
-g.cash+=income
-cost+=advanceDesk(events)
+const {income,paid}=count(m)?settleFinance(events):{income:0,paid:0}
+cost+=paid
+if(!g.bankrupt)cost+=advanceDesk(events)
 for(const key in g.until)if(g.until[key]===g.turn+1&&count(+key))events.push(nameOf(+key)+'との不可侵期間が終了')
-g.news=my+' '+hit;g.log.unshift({n:g.turn,msg:g.news,events,cost,income});g.log.length=Math.min(100,g.log.length);g.turn++;refreshWorld(true,before,cost);openOffice()
+g.news=g.bankrupt?'財政破綻。3か月連続で支払いが滞りました。':my+' '+hit;g.log.unshift({n:g.turn,msg:g.news,events,cost,income});g.log.length=Math.min(100,g.log.length);g.turn++;refreshWorld(true,before,cost);openOffice()
 const report=g.world.states[m]
 if(report.land.length)events.push(monthLabel(g.turn-1)+'の国内集計　人口 '+fmt(report.pop)+'人・収支 '+(report.income-report.outgo)+'・満足度 '+report.happy+'%'+(report.shortage?'・食料不足':'')+(report.need>report.power?'・電力不足':''))
 if(!border(m).includes(t))t=0;saveGame();render()
@@ -510,7 +768,7 @@ function render(){
  if(!g){
  $('panel').innerHTML='<select aria-label="都道府県を選択" onchange="select(+this.value)"><option value="0">出発する都道府県</option>'+ids.map(i=>'<option value="'+P[i].regions[0]+'" '+(t&&R[t].pref===i?'selected':'')+'>'+nameOf(i)+'　'+P[i].regions.length+'領土</option>').join('')+'</select><button class="gold" onclick="start()" '+(!t?'disabled':'')+'>この県で始める</button>';return
  }
- if(over){$('panel').innerHTML='<b>'+(count(m)?'全国統一！':'勢力が消滅しました')+'</b><button onclick="historyLog()">最終戦況</button><button onclick="restart()">もう一度遊ぶ</button>';return}
+ if(over){$('panel').innerHTML='<b>'+(g.bankrupt?'財政破綻':count(m)?'全国統一！':'勢力が消滅しました')+'</b><button onclick="historyLog()">最終戦況</button><button onclick="restart()">もう一度遊ぶ</button>';return}
  const enemy=t&&g.o[t]!==m
  $('panel').innerHTML='<button class="summary" onclick="historyLog()"><small>'+nameOf(m)+'　'+(t?regionName(t):'直近の動向')+'</small><span>'+g.news+'</span></button><button class="gold" onclick="'+(enemy?'diplomacy()':'fronts()')+'">'+(enemy?'外交・進攻':'隣接領土')+' ›</button>'
 }
@@ -520,7 +778,7 @@ function choice(a,b,action,off=false){return '<button class="option" '+(off?'dis
 function ready(title){if(g&&!finish())return true;show(title,g?'ゲームは終了しました。設定から再開できます。':'地図か一覧で出発地を選び、「この県で始める」を押してください。');return false}
 function historyLog(){
  const logs=g?.log||[]
- show('タイムライン','<div class="sub">自国の決裁・外交と各地の戦況　直近100ターン</div><p></p>'+(g&&!finish()?dispatches():'')+logs.map(v=>'<article class="feed"><b>第'+v.n+'ターン　'+nameOf(g.me)+'</b><p>'+v.msg+'</p>'+(v.income!=null?'<small>支出 '+v.cost+' ・ 通常収入 ＋'+v.income+'</small>':'')+(v.events.length?'<details '+(v===logs[0]?'open':'')+'><summary>国内外の動向　'+v.events.length+'件</summary><ul>'+v.events.map(a=>'<li>'+a+'</li>').join('')+'</ul></details>':'<small>他国の領土変動なし</small>')+'</article>').join('')+(g?'<small>'+nameOf(g.me)+'で開始</small>':'開始後、ここに戦況と決裁結果が記録されます。'))
+ show('タイムライン','<div class="sub">自国の決裁・外交と各地の戦況　直近100ターン</div><p></p>'+(g&&!finish()?dispatches():'')+logs.map(v=>'<article class="feed"><b>第'+v.n+'ターン　'+nameOf(g.me)+'</b><p>'+v.msg+'</p>'+(v.income!=null?'<small>支出 '+v.cost+' ・ 税収・産業収入 ＋'+v.income+'</small>':'')+(v.events.length?'<details '+(v===logs[0]?'open':'')+'><summary>国内外の動向　'+v.events.length+'件</summary><ul>'+v.events.map(a=>'<li>'+a+'</li>').join('')+'</ul></details>':'<small>他国の領土変動なし</small>')+'</article>').join('')+(g?'<small>'+nameOf(g.me)+'で開始</small>':'開始後、ここに戦況と決裁結果が記録されます。'))
 }
 function fronts(){
  if(!ready('隣接領土'))return
@@ -549,7 +807,7 @@ function diplomacy(i,x){
 }
 function confirmMove(k,x){
  const i=g.o[x]
- show(k?'合併交渉':war(i)?'進攻の確認':'宣戦布告の確認','<p>'+(k?nameOf(i)+'に合併を申し込みます。':(war(i)?'':nameOf(i)+'に宣戦布告し、')+regionName(x)+'へ進攻します。')+'</p><p>今月の決裁を締め切ります。失敗しても資金を'+(k?6:2)+'消費し、1ターン進みます。</p><div class="pair"><button onclick="diplomacy('+i+','+x+')">戻る</button><button class="gold" onclick="t='+x+';act('+k+')">実行する</button></div>')
+ show(k?'合併交渉':war(i)?'進攻の確認':'宣戦布告の確認','<p>'+(k?nameOf(i)+'に合併を申し込みます。':(war(i)?'':nameOf(i)+'に宣戦布告し、')+regionName(x)+'へ進攻します。')+'</p><p>'+finWarning()+'今月の決裁を締め切ります。失敗しても資金を'+(k?6:2)+'消費し、1ターン進みます。</p><div class="pair"><button onclick="diplomacy('+i+','+x+')">戻る</button><button class="gold" onclick="t='+x+';act('+k+')">実行する</button></div>')
 }
 // 政策台帳：分野、案件、理由、収益・守備・成果連動の各案、必要行政ポイント
 const bureaux=['総務局','財務経済局','国土整備局','産業技術局','厚生防災局','外交防衛局']
@@ -592,7 +850,7 @@ function council(foreign=false,i){
  if(!ready('知事決裁'))return
  const q=inbox(),urgent=q.filter(a=>a.level>=2)
  const menus=[['重要案件',urgent.length+'件','pending(true)'],['決裁待ち',q.length+'件（重要含む）','pending(false)'],['新規政策','6部局・18分野','catalog()'],['実施中',activeJobs().length+'件・維持 '+services().length+'件','records(true)'],['決裁履歴',(g.decisions||[]).length+'件','records(false)'],['行政管理','部局・一任方針','adminDesk()']]
- show('知事決裁','<div class="row deskbar"><b>'+nameOf(g.me)+'　'+R[homeCity()].label+'</b><span>資金 '+g.cash+'</span></div><button class="overview" onclick="statBook()">国家統計　›<small>'+monthLabel()+' ・ '+fmt(g.world.states[g.me].pop)+'人</small></button>'+adminBar()+monthEndButton()+(g.officeMonth.items.length?'<p class="sub" role="status">'+g.officeMonth.items[0].msg+'</p>':'')+extraRequest()+'<div class="deskgrid">'+menus.map(([label,sub,fn],n)=>'<button onclick="'+fn+'"><span>'+label+'</span><small>'+sub+'</small></button>').join('')+'</div><p class="sub">今期の提案　／　第'+g.turn+'ターン</p>'+(q.length?proposal(q[0]):'今期の提案はすべて処理済みです。')+'<div class="pair"><button onclick="quick()">国内の即決</button><button onclick="quick(true)">外交の即決</button></div>')
+ show('知事決裁','<div class="row deskbar"><b>'+nameOf(g.me)+'　'+R[homeCity()].label+'</b><span>資金 '+g.cash+'</span></div><button class="overview" onclick="statBook()">国家統計　›<small>'+monthLabel()+' ・ '+fmt(g.world.states[g.me].pop)+'人</small></button>'+adminBar()+finLink()+monthEndButton()+(g.officeMonth.items.length?'<p class="sub" role="status">'+g.officeMonth.items[0].msg+'</p>':'')+extraRequest()+'<div class="deskgrid">'+menus.map(([label,sub,fn],n)=>'<button onclick="'+fn+'"><span>'+label+'</span><small>'+sub+'</small></button>').join('')+'</div><p class="sub">今期の提案　／　第'+g.turn+'ターン</p>'+(q.length?proposal(q[0]):'今期の提案はすべて処理済みです。')+'<div class="pair"><button onclick="quick()">国内の即決</button><button onclick="quick(true)">外交の即決</button></div>')
 }
 function proposal({i,level,end}){
  return choice('<span class="priority p'+level+'">'+urgency[level]+'</span>'+policies[i][1],bureau(i)+' ・ '+policies[i][6]+' pt ・ 第'+end+'ターンまで','draft('+i+',1)')
@@ -602,7 +860,7 @@ function pending(high){
  deskView(high?'重要案件':'決裁待ち','<small>提案は3ターンごとに更新。期限を過ぎると取り下げられます。</small>'+(rows.map(proposal).join('')||'<p>現在、該当する案件はありません。</p>'))
 }
 function catalog(){
- deskView('新規政策',adminBar()+bureaux.map((b,n)=>'<div class="unit"><b>'+b+'</b><div class="fields">'+policies.slice(n*3,n*3+3).map(([label],j)=>'<button onclick="draft('+(n*3+j)+',0)">'+label+'<small>'+policies[n*3+j][6]+' pt</small></button>').join('')+'</div></div>').join(''))
+ deskView('新規政策',adminBar()+finLink()+bureaux.map((b,n)=>'<div class="unit"><b>'+b+'</b><div class="fields">'+policies.slice(n*3,n*3+3).map(([label],j)=>'<button onclick="draft('+(n*3+j)+',0)">'+label+'<small>'+policies[n*3+j][6]+' pt</small></button>').join('')+'</div></div>').join(''))
 }
 const mandates=['状況に応じる','収益を優先','守備を優先','成果に賭ける']
 function adminDesk(){
@@ -613,7 +871,7 @@ function draft(i,queued,restore=false){
  const p=policies[i],q=inbox().find(a=>a.i===i)
  if(!restore)formPlan={i,queued,city:homeCity(),budget:Math.min(4,g.cash),turn:g.turn}
  const f=formPlan
- deskView(p[1],'<small>'+bureau(i)+' ／ '+p[0]+'　'+(q?urgency[q.level]+'・期限 第'+q.end+'ターン':'自主政策・期限なし')+'</small><p>'+p[2]+'</p><div class="planinputs"><label>対象都市<select id="dest" onchange="formPlan.city=+this.value">'+regions.filter(x=>g.o[x]===g.me).map(x=>'<option value="'+x+'" '+(x===f.city?'selected':'')+'>'+regionName(x)+'</option>').join('')+'</select></label><label>予算（1〜9）<input type="number" inputmode="numeric" id="funds" min="1" max="9" value="'+f.budget+'" oninput="formPlan.budget=+this.value;offers()"></label></div><small>行政力 '+p[6]+' pt（残り '+available()+' pt）<br>成功時に対象都市の'+attrNames[fieldIndex[i]]+'も強化（累計＋25まで）</small><div id="offers" aria-live="polite"></div><button onclick="'+(queued?'pending(false)':'catalog()')+'">‹ 一覧へ</button>')
+ deskView(p[1],([0,3].includes(i)?finLink():'')+'<small>'+bureau(i)+' ／ '+p[0]+'　'+(q?urgency[q.level]+'・期限 第'+q.end+'ターン':'自主政策・期限なし')+'</small><p>'+p[2]+'</p><div class="planinputs"><label>対象都市<select id="dest" onchange="formPlan.city=+this.value">'+regions.filter(x=>g.o[x]===g.me).map(x=>'<option value="'+x+'" '+(x===f.city?'selected':'')+'>'+regionName(x)+'</option>').join('')+'</select></label><label>予算（1〜9）<input type="number" inputmode="numeric" id="funds" min="1" max="9" value="'+f.budget+'" oninput="formPlan.budget=+this.value;offers()"></label></div><small>行政力 '+p[6]+' pt（残り '+available()+' pt）<br>成功時に対象都市の'+attrNames[fieldIndex[i]]+'も強化（累計＋25まで）</small><div id="offers" aria-live="polite"></div><button onclick="'+(queued?'pending(false)':'catalog()')+'">‹ 一覧へ</button>')
  offers()
 }
 function validPlan(f,k=0){
@@ -786,7 +1044,7 @@ function jobPreview(f){
  activeJobs().forEach(x=>planMonth(x,pool))
  const {need,issues}=planMonth(d,pool)
  return ledger('継続政策・標準3か月',[['着手金',d.paid],['残額（工程ごとに分割）',d.b-d.paid],['毎月の人員・電力',need.workers+'人 ／ '+need.mw+' MW'],['毎月の資材',need.tons+' t'],['完了見込み',monthLabel(g.turn+3)],['失敗率',failure(d)+'%'],['維持費','完成後'+interval(d.b)+'か月ごとに資金1']])+
- '<p class="sub">'+(issues.length?'現在の不足見込み　'+issues.join('・')+'。':'')+'月末に通常収入と維持費を精算後、一覧の上から処理します。遅れるごとに失敗率＋3ポイント（上限30%）。</p>'
+ '<p class="sub">'+(issues.length?'現在の不足見込み　'+issues.join('・')+'。':'')+'月末に行政費・返済と維持費を精算後、一覧の上から処理します。遅れるごとに失敗率＋3ポイント（上限30%）。</p>'
 }
 function extraRequest(){
  const delayed=activeJobs().filter(d=>d.reason&&!d.paused&&!d.aid)
@@ -858,7 +1116,7 @@ function quick(foreign=false,i){
  quickChoice(7,'③ 地場産業に投資','資金−5 ・ 今期から毎ターンの収入＋1','act(7)',g.cash<5)
  deskView('方針の即決',adminBar()+tabs+context+'<p class="sub">資金 '+g.cash+'　各案は全相手を通じて月1回まで。月は進みません。</p>'+opts+monthEndButton())
 }
-function help(){show('遊び方','<p>外交で相手を選び、宣戦布告と進攻、合併交渉ができます。知事決裁の「新規政策」から対象都市と予算を指定し、3案または一任を選びます。行政ポイントと資金があれば同じ月に複数回決裁できます。行政管理で追加予算を投入できます。継続案は着手金と分割払いで進めます。人員・電力・資材・資金が不足すると延期し、失敗率が上がります。「実施中」で予算変更、一時停止、優先順位の変更、外部調達、中止が可能です。完成後は維持費が発生します。実施中の都市を失うと政策は中止されます。国内・外交の即決も利用できます。タイムラインは最新100ターンの記録です。</p><p>全国285領土をすべて自分の色にすると勝利。領土がなくなると敗北です。</p><p>人口と面積の概数で各県を5〜8領土に配分。領土名は地域を代表する市区町村です。境界とラベルの位置はゲーム用の概略です。金色の点が示す初期本拠を失っても残りの領土で継続できます。</p><p>都市名や領土をタップすると、都市名と現在の所属が表示されます。自国領では経済力・食料・インフラ・技術力・電力・軍事力を各100点満点で表示します。政策や毎月の人口・需給に応じて変動します。自国の都市統計と、知事決裁の国家統計から確認できます。×で閉じても選択は残ります。選択後に＋でその県を拡大できます。地図は一部の離島を省略。北海道と青森、鹿児島と沖縄などは海路で隣接します。</p><p><b>進攻</b> は隣接する1領土を獲得。<b>合併交渉</b> は相手の全領土を獲得。失敗しても費用はかかります。</p><p>戦力は基礎値（50〜100）に領土数の平方根×5を足して四捨五入。強化で基礎値が8上がります。交易は追加収入です。</p><p>「翌月へ」または進攻・合併交渉で月が進み、行政ポイントが回復します。最大10勢力が動き、終了時に資金が2＋（領土数÷5）の平方根（切り捨て）＋産業投資件数増えます。最初の2ターンは攻撃されません。以降は毎ターン最大1回攻撃されます。</p>')}
+function help(){show('遊び方','<p>外交で相手を選び、宣戦布告と進攻、合併交渉ができます。知事決裁の「新規政策」から対象都市と予算を指定し、3案または一任を選びます。行政ポイントと資金があれば同じ月に複数回決裁できます。行政管理で追加予算を投入できます。継続案は着手金と分割払いで進めます。人員・電力・資材・資金が不足すると延期し、失敗率が上がります。「実施中」で予算変更、一時停止、優先順位の変更、外部調達、中止が可能です。完成後は維持費が発生します。実施中の都市を失うと政策は中止されます。国内・外交の即決も利用できます。タイムラインは最新100ターンの記録です。</p><p>全国285領土をすべて自分の色にすると勝利。領土がなくなると敗北です。</p><p>人口と面積の概数で各県を5〜8領土に配分。領土名は地域を代表する市区町村です。境界とラベルの位置はゲーム用の概略です。金色の点が示す初期本拠を失っても残りの領土で継続できます。</p><p>都市名や領土をタップすると、都市名と現在の所属が表示されます。自国領では経済力・食料・インフラ・技術力・電力・軍事力を各100点満点で表示します。政策や毎月の人口・需給に応じて変動します。自国の都市統計と、知事決裁の国家統計から確認できます。×で閉じても選択は残ります。選択後に＋でその県を拡大できます。地図は一部の離島を省略。北海道と青森、鹿児島と沖縄などは海路で隣接します。</p><p><b>進攻</b> は隣接する1領土を獲得。<b>合併交渉</b> は相手の全領土を獲得。失敗しても費用はかかります。</p><p>戦力は基礎値（50〜100）に領土数の平方根×5を足して四捨五入。強化で基礎値が8上がります。交易は追加収入です。</p><p>「翌月へ」または進攻・合併交渉で月が進み、行政ポイントが回復します。最大10勢力が動き、税収・産業収入から行政費、元利返済、維持費、工程代金を順に精算します。行政費や元利返済の未払いが3か月続くと財政破綻です。最初の2ターンは攻撃されません。以降は毎ターン最大1回攻撃されます。</p>')}
 function ranking(){show('勢力一覧',g?alive().map((i,n)=>'<div class=line><b>'+(n+1)+'　'+nameOf(i)+(i===g.me?'（自分）':'')+'</b>　'+count(i)+'領土'+(i===g.me?'　戦力 '+power(i):'')+'<br><small>'+ids.filter(p=>P[p].regions.some(x=>g.o[x]===i)).map(p=>short(p)+' '+P[p].regions.filter(x=>g.o[x]===i).length+'/'+P[p].regions.length).join('・')+'</small></div>').join(''):'開始後に順位を表示します')}
 function restart(){if(!g)return clearGame();show('最初から遊びますか？','<p>現在のセーブデータが消えます。</p><button onclick="clearGame()">データを消してやり直す</button>')}
 function clearGame(){$('modal').close();g=null;t=0;try{localStorage.removeItem('retto47_v1');localStorage.removeItem(key)}catch{}$('save').textContent='';resetView();render()}
