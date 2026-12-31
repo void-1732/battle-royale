@@ -187,7 +187,7 @@ function budget(tax=treasury().tax){
  const parts=[personal*.18*scale,business*.09*scale*limits(1.02-(business-20)*.01-s.rate*.02,.5,1.1),sales*.14*scale]
  const raw=parts.reduce((a,b)=>a+b,0)
  const taxIn=Math.floor(raw+f.carry)
- const other=(g.industry||0)+(f.stim?1:0)
+ const other=(s.market?.div||0)+(g.industry||0)+(f.stim?1:0)
  const urban=urbanExpense(),publicCost=urban+Math.max(0,2+Math.floor(s.land.length/12)+f.admin-Number(f.reform===3)-Number(f.cuts>0))
  return {urban,parts,raw,taxIn,other,publicCost,net:taxIn+other-publicCost}
 }
@@ -271,7 +271,7 @@ function fiscalPage(tab=0,peer=0,note=''){
  let h='<div class="row"><b>'+monthLabel()+'　残り '+available()+' pt</b><small>格付け '+s.grade+'・債務 '+s.debt+'</small></div>'+
  '<div class="deskgrid financeNav">'+fiscalTabs.map((label,i)=>'<button class="'+(tab===i?'gold':'')+'" onclick="fiscalPage('+i+')">'+label+'</button>').join('')+'</div>'+finWarning()+(note?'<p role="status" class="warning">'+note+'</p>':'')
  if(tab===0){
-  h+=ledger('今月の見込み（事業費・元利返済前）',[['税収',b.taxIn],...b.parts.map((n,i)=>[taxLabels[i]+'（概算）',n.toFixed(2)]),['産業投資・景気対策',b.other],['行政費（都市経費込み）',b.publicCost],['うち施設維持・生活政策',b.urban],['通常収支',b.net],['行政費の未払い',f.unpaid||0],['今月末までの元利返済',dueNow()]])+
+  h+=ledger('今月の見込み（事業費・元利返済前）',[['税収',b.taxIn],...b.parts.map((n,i)=>[taxLabels[i]+'（概算）',n.toFixed(2)]),['産業投資・配当・景気対策',b.other],['うち国庫配当',s.market.div],['行政費（都市経費込み）',b.publicCost],['うち施設維持・生活政策',b.urban],['通常収支',b.net],['行政費の未払い',f.unpaid||0],['今月末までの元利返済',dueNow()]])+
    '<b>税率の変更</b>'+taxLabels.map((label,i)=>picker(label,'tax'+i,rangeFin([9,11,7][i],5,0,'%'),f.tax[i],'taxDisplay()')).join('')+
    '<p class="sub" id="estimate5">所得税・消費税は満足度、法人税は経済力に影響します。税収の端数は翌月に繰り越します。</p>'+finButtons('税率を確認','tax')+
    '<hr>'+picker('毎月の行政予算','regular',rangeFin(4),f.admin)+'<small>資金1につき翌月の行政力＋10 pt。今月から毎月支払います。</small>'+finButtons('行政予算を確認','admin')
@@ -565,16 +565,273 @@ function review6(id,n,mode,auto=false,turn=null){
  jobsPage()
 }
 
+// 商品番号はセーブと共通。食料はt、電力はMW、その他はゲーム内の取引単位。
+const goods7='米・小麦・野菜 肉類・乳製品 魚介類 木材 原油 天然ガス 石炭 ウラン 電力 鉄鉱石 銅 レアメタル 鉄鋼 セメント 化学製品・肥料 ガソリン・軽油 半導体 産業機械 乗用車・トラック 家電・電子機器 医薬品 日用品・衣料品 軍需品 建設資材 金・貴金属'.split(' ')
+const recipe7={12:[9,6],13:[6],14:[5],15:[4],16:[10,11],17:[12,16],18:[12,17,15],19:[16,10],20:[14],21:[3,14],22:[12,16,15],23:[3,13]}
+const products7=Object.keys(recipe7).map(Number),base7=[2,4,3,2,3,3,2,5,2,2,3,5,6,4,5,5,11,21,38,18,9,10,28,8,12]
+const zeros7=()=>goods7.map(()=>0),unit7=k=>k===8?' MW':k<3||k>=4&&k<=11?' t':' 単位'
+const factory7=(k,state=false)=>({k,state,size:1,cash:12,debt:0,due:0,share:4,owned:0,loss:0,mode:1,profit:0,out:0,reason:'操業準備中'})
+function init7(){
+ for(const s of g.world.states.slice(1)){
+  if(s.market)continue
+  const stock=zeros7()
+  stock[1]=stock[2]=Math.floor(s.food/5);stock[0]=s.food-stock[1]-stock[2]
+  for(const m of minerals)stock[goods7.indexOf(m)]=s.reserves[m]||0
+  s.market={stock,price:base7.slice(),made:zeros7(),used:zeros7(),gap:zeros7(),delta:zeros7(),bank:{funds:30,loss:0,failed:false},div:0,news:[]}
+ }
+ for(const id of regions){
+  const c=g.world.cities[id]
+  if(c.biz)continue
+  c.biz={firms:[factory7(products7[id%products7.length])],plan:0,tilt:0,gold:300+id*3,entry:0,exit:0}
+ }
+}
+function level7(c,name){
+ const s=c.sites[name]
+ return s?s.lv*s.hp/100:0
+}
+const agr7=['通常操業','食料増産','資源増産','製造業優先']
+function industryMonth7(s){
+ const m=s.market,b=m.bank,q=m.stock,p=m.price,home=s.id===g.me
+ const cities=g.world.cities,log=t=>{m.news.unshift(t);if(home)g.log[0]?.events.push(t)}
+ m.news=[];m.made=zeros7();m.used=zeros7();m.gap=zeros7();m.div=0
+ const add=(k,n)=>{q[k]+=n;m.made[k]+=n}
+ const use=(k,n)=>{const v=Math.min(q[k],n);q[k]-=v;m.used[k]+=v;m.gap[k]+=n-v;return v}
+ // 工事精算後の残高を使用。電力だけは翌月に持ち越さない。
+ for(const name of minerals)q[goods7.indexOf(name)]=s.reserves[name]||0
+ const built=Math.max(0,q[23]-(s.reserves['建設資材']||0));use(23,built)
+ q[8]=0
+ const queue=[]
+ for(const id of s.land){
+  const c=cities[id],z=c.biz,k=goods7.indexOf(c.mineral)
+  const plant=level7(c,'工場')+2*level7(c,'工業団地')
+  const mine=level7(c,c.mineral==='原油'?'油田':c.mineral==='天然ガス'?'ガス田':'鉱山')
+  const mined=Math.min(c.ore,iround((c.attr[2]/10+mine*4)*(z.plan===2?1.6:1)))
+  z.mined=mined;c.ore-=mined;add(k,mined)
+  z.goldOut=Math.min(z.gold,Math.floor(level7(c,'鉱山')*2));z.gold-=z.goldOut;add(24,z.goldOut)
+  z.wood=Math.floor(1+c.attr[1]/18);add(3,z.wood)
+  const meat=Math.floor(c.crop*Math.min(.36,.18+.05*level7(c,'畜産施設')))
+  const fish=Math.floor(c.crop*Math.min(.4,.12+.05*(level7(c,'漁港')+level7(c,'養殖場'))))
+  z.food=[c.crop-meat-fish,meat,fish];z.food.forEach((v,j)=>add(j,v));add(8,c.power)
+  z.free=Math.max(0,c.power-c.need);z.labor=Math.floor(c.employed*.015);z.load=0;z.staff=0
+  z.cap=Math.max(1,Math.floor((1+plant*2+c.attr[3]/45)*(z.plan===3?1.5:1)))
+  z.left=z.cap
+  for(const f of z.firms)queue.push({id,c,z,f})
+ }
+ use(8,s.need)
+ // 先に中間材を加工。同一商品の優先順位は増産指定、次に都市順。
+ queue.sort((a,b)=>a.f.k-b.f.k||b.f.mode-a.f.mode)
+ for(const {id,c,z,f} of queue){
+  const k=f.k,req=recipe7[k],want=f.mode===0?0:Math.min(f.size*(f.mode===2?2:1),f.mode===1&&q[k]>s.land.length*4?1:99)
+  const mw=k===16?3:2
+  const constraints=[['設備',z.left],['人員',Math.floor(z.labor/60)],['電力',Math.floor(Math.min(z.free,q[8])/mw)],...req.map(j=>[goods7[j],q[j]])]
+  const n=Math.min(want,...constraints.map(x=>x[1]))
+  f.out=n;f.reason=!want?'休止':n<want?constraints.filter(x=>x[1]===n).map(x=>x[0]).join('・')+'不足':'順調'
+  for(const j of req){use(j,n);m.gap[j]+=Math.max(0,want-n-q[j])}
+  use(8,n*mw);z.free-=n*mw;z.load+=n*mw;z.left-=n;z.staff+=n*60;z.labor-=n*60;add(k,n)
+  const margin=p[k]-sumOf(req,j=>p[j])
+  const gain=n?limits(iround(n*margin/2),-4,6)-(f.mode===2?1:0):f.mode?-1:0
+  f.profit=gain;f.cash+=gain
+  if(f.debt&&f.due<=g.turn){
+   const paid=Math.min(Math.max(0,f.cash),f.debt)
+   f.cash-=paid;b.funds+=paid;b.loss+=f.debt-paid
+   if(paid<f.debt){log(R[id].label+'の'+goods7[k]+'企業が返済不能。銀行損失 '+(f.debt-paid));f.cash=-1}
+   f.debt=f.due=0
+  }
+  if(f.cash<0){
+   if(f.debt)b.loss+=f.debt
+   z.firms.splice(z.firms.indexOf(f),1);c.companies=Math.max(0,c.companies-1)
+   log(R[id].label+'の'+goods7[k]+'企業が倒産。保有株は失効。');continue
+  }
+  f.loss=gain<0?f.loss+1:0
+  if(f.cash>=20&&f.size<5&&!f.debt){f.cash-=8;f.size++;log(R[id].label+'の'+goods7[k]+'企業が規模'+f.size+'に成長')}
+  if(g.turn%3===1&&gain>0&&f.cash>=4&&(f.state||f.owned)){
+   const div=f.state?2:1;f.cash-=div;m.div+=div
+  }
+  f.share=limits(iround(f.cash/5+f.size*2+gain*.6-f.debt/4),1,30)
+ }
+ if(!b.failed&&b.loss>=12){b.failed=true;log(nameOf(s.id)+'の産業銀行が破綻。新規融資を停止。')}
+ for(const id of s.land){
+  const c=cities[id],z=c.biz
+  c.need+=z.load;s.need+=z.load
+  const filled=Math.min(c.jobless,z.staff)
+  c.employed+=filled;c.jobless-=filled;s.employed+=filled;s.jobless-=filled
+  c.unemployment=iround(1000*c.jobless/Math.max(1,c.jobless+c.employed))/10
+  z.tilt=limits(sumOf(z.firms,f=>Math.sign(f.profit)*2+f.out)-1,-6,10)
+  z.entry=Math.floor(c.companies*Math.max(0,c.attr[0]-30+z.tilt)/5000)
+  z.exit=Math.floor(c.companies*Math.max(0,65-c.happy-z.tilt)/2400)
+  c.companies=Math.max(z.firms.length,c.companies+z.entry-z.exit)
+  if((id+g.turn)%6===0&&z.firms.length<2&&c.stable>=50){
+   const k=products7.filter(j=>!z.firms.some(f=>f.k===j)).sort((a,d)=>p[d]/base7[d]-p[a]/base7[a])[0]
+   z.firms.push(factory7(k));c.companies++;log(R[id].label+'で'+goods7[k]+'企業が創業')
+  }
+  const leaving=z.firms.find(f=>!f.state&&!f.owned&&!f.debt&&f.loss>=5)
+  if(leaving)moves7.push({leaving,from:id})
+ }
+ // 食料は品目間で代替。最大12か月分を保管。
+ let rest=s.eaten
+ for(const j of [1,2,0])rest-=use(j,Math.min(q[j],j?Math.floor(s.eaten*.2):rest))
+ for(const j of [1,2])rest-=use(j,Math.min(q[j],rest))
+ s.shortage=rest;m.gap[0]=rest
+ const total=q[0]+q[1]+q[2];s.food=Math.min(total,s.eaten*12)
+ if(total>s.food){q[1]=Math.floor(q[1]*s.food/total);q[2]=Math.floor(q[2]*s.food/total);q[0]=s.food-q[1]-q[2]}
+ for(let k=0;k<25;k++){
+  if(k>=12||k===3)use(k,Math.max(1,iround(s.pop/(k===21?900000:3000000))))
+  const target=k<3?s.eaten/3:k===8?s.need*.1:s.land.length*2
+  const pressure=limits((target-q[k])/Math.max(1,target),-1,1)+(m.gap[k]?0.65:0)
+  const next=limits(iround((p[k]*.65+base7[k]*(1+pressure*.55)*.35)*10)/10,.5,base7[k]*2)
+  m.delta[k]=iround((next-p[k])*10)/10;p[k]=next
+ }
+ for(const name of minerals)s.reserves[name]=q[goods7.indexOf(name)]
+ s.reserves['建設資材']=q[23]
+ if(home&&m.div)log('国営企業・保有株から次月配当 '+m.div)
+}
+let moves7=[]
+function relocate7(){
+ const cities=g.world.cities
+ for(const {leaving,from} of moves7){
+  const src=cities[from]
+  const dst=regions.find(x=>cities[x].owner!==src.owner&&cities[x].biz.firms.length<3&&cities[x].attr[0]>src.attr[0]&&cities[x].power>cities[x].need&&!cities[x].biz.firms.some(f=>f.k===leaving.k))
+  if(!dst)continue
+  const c=cities[dst]
+  src.biz.firms.splice(src.biz.firms.indexOf(leaving),1);src.companies=Math.max(0,src.companies-1)
+  leaving.loss=0;leaving.out=0;leaving.reason='移転準備中'
+  c.biz.firms.push(leaving);c.companies++
+  const note=regionName(from)+'の'+goods7[leaving.k]+'企業が'+regionName(dst)+'へ移転'
+  for(const i of [src.owner,c.owner]){
+   g.world.states[i].market.news.unshift(note)
+   if(i===g.me)g.log[0]?.events.push(note)
+  }
+ }
+ moves7=[]
+}
+const industryLink7=(id=homeCity())=>choice('産業・企業　›','25商品 ／ 生産・株式・産業銀行','industry7('+id+')')
+const actions7=['企業誘致','国営企業設立','補助金交付','国有化','民営化','株式購入','株式売却','銀行融資','銀行再建','仕入れ','売却','重点方針','操業変更']
+const modes7=['休止','通常','増産']
+function quote7(id,a,j,k){
+ const c=own6(id)
+ if(!c||!Number.isInteger(a)||!actions7[a])return
+ const s=ownState(),m=s.market,b=m.bank,z=c.biz,f=z.firms[j]
+ let price=0,pt=5,desc='',apply
+ if(a<=1){
+  if(!products7.includes(k)||z.firms.length>=3||z.firms.some(x=>x.k===k))return
+  price=a?8:3;pt=10;desc=goods7[k]+' ／ '+(a?'国営・利益から配当':'民間・誘致費を負担')
+  apply=()=>{z.firms.push(factory7(k,!!a));c.companies++}
+ }else if(a===8){
+  if(!b.failed)return
+  price=10;pt=10;desc='破綻処理後に銀行の融資を再開。貸出余力＋10'
+  apply=()=>{b.funds+=10;b.loss=0;b.failed=false}
+ }else if(a===9||a===10){
+  if(!Number.isInteger(k)||!goods7[k]||k===8)return
+  const qty=k<3?10000:2,sign=a===9?1:-1
+  if(sign<0&&m.stock[k]<qty||k<3&&sign>0&&s.food+qty>s.eaten*12)return
+  price=sign>0?Math.ceil(m.price[k]*1.1):-Math.floor(m.price[k]*.8)
+  if(!price)return
+  desc=goods7[k]+' '+fmt(qty)+unit7(k)+' ／ 外部市場'
+  apply=()=>{
+   m.stock[k]+=sign*qty
+   if(k<3)s.food+=sign*qty
+   if(k===23||minerals.includes(goods7[k]))s.reserves[goods7[k]]=m.stock[k]
+  }
+ }else if(a===11){
+  if(!agr7[k]||z.plan===k)return
+  desc=agr7[k]+' ／ 翌月から適用';apply=()=>z.plan=k
+ }else{
+  if(!f)return
+  desc=goods7[f.k]+' ／ '
+  if(a===2){
+   price=2;desc+='企業資金＋4';apply=()=>f.cash+=4
+  }else if(a===3||a===4){
+   if(f.state===(a===3)||f.owned||f.debt)return
+   price=a===3?f.share*2+2:-Math.max(1,f.share)
+   desc+=a===3?'全株取得・上場廃止':'民間へ売却・再上場'
+   apply=()=>f.state=a===3
+  }else if(a===5||a===6){
+   if(f.state||!!f.owned===(a===5))return
+   price=a===5?f.share:-f.share;desc+='1口 ／ 倒産時は無価値'
+   apply=()=>f.owned=a===5?f.share:0
+  }else if(a===7){
+   if(f.debt||b.failed||b.funds<6)return
+   desc+='銀行から6を融資。6か月後に'+(7+Math.floor(s.rate/3))+'を一括返済。返済不能で倒産'
+   apply=()=>{b.funds-=6;f.cash+=6;f.debt=7+Math.floor(s.rate/3);f.due=g.turn+6}
+  }else if(a===12){
+   if(!modes7[k]||f.mode===k)return
+   desc+=modes7[k]+' ／ '+['固定費を抑えて生産停止','在庫過多なら減産','最大2倍・操業費増'][k];apply=()=>f.mode=k
+  }
+ }
+ return {desc,price,pt,apply}
+}
+function decide7(id,a,j,k,tab,item,turn=0){
+ const r=quote7(id,a,j,k)
+ if(!r||g.cash<r.price||available()<r.pt)return
+ const label=actions7[a],args=[id,a,j,k,tab,item,g.turn].join(',')
+ if(!turn){
+  deskView('産業決裁の確認','<h3>'+R[id].label+' ／ '+label+'</h3><p>'+r.desc+'</p>'+ledger('決裁後',[['資金',g.cash+' → '+(g.cash-r.price)],['行政力',available()+' → '+(available()-r.pt)+' pt']])+'<div class="pair"><button onclick="industry7('+[id,tab,item].join(',')+')">戻る</button><button class="gold" onclick="decide7('+args+')">決裁する</button></div>');return
+ }
+ if(turn!==g.turn)return
+ r.apply();g.cash-=r.price
+ book(-1,R[id].label+'：'+label+' '+r.desc+(r.price<0?'（収入＋'+(-r.price)+'）':''),Math.max(0,r.price),r.pt)
+ industry7(id,tab,item)
+}
+function industry7(id=homeCity(),tab=0,item=12){
+ const c=own6(id)
+ if(!c)return
+ const s=ownState(),z=c.biz,m=s.market,b=m.bank
+ function button(a,j=0,k=0,label=actions7[a]){
+  const r=quote7(id,a,j,k)
+  return '<button '+(!r||g.cash<r.price||available()<r.pt?'disabled':'')+' onclick="decide7('+[id,a,j,k,tab,item].join(',')+')">'+label+'<small>'+(r?((r.price>0?'−'+r.price:r.price<0?'＋'+(-r.price):'')+' '+r.pt+'pt'):'対象外')+'</small></button>'
+ }
+ let h=picker('対象都市','city7',s.land.map(x=>[x,regionName(x)]),id,'industry7(+this.value,'+tab+','+item+')')
+ h+='<div class="deskgrid">'+['生産・資源','企業経営','商品市場','株式・銀行'].map((n,k)=>'<button class="'+(tab===k?'gold':'')+'" onclick="industry7('+[id,k,item].join(',')+')">'+n+'</button>').join('')+'</div><p class="sub">残り '+available()+' pt　経済力 '+c.attr[0]+'　企業 '+fmt(c.companies)+'社</p>'
+ if(tab===0){
+  h+='<b>重点方針　'+agr7[z.plan]+'</b><div class="deskgrid">'+agr7.map((n,k)=>button(11,0,k,n)).join('')+'</div><p class="sub">食料＋15%・地下資源採掘＋60%・製造枠＋50%から1つを選択。重点化すると電力需要が増えます。</p>'
+  h+=ledger('都市の生産実績 ／ 月末更新',[['食料 ／ 消費',fmt(c.crop)+' ／ '+fmt(c.eaten)+' t'],...((z.food||[]).map((v,k)=>[goods7[k],fmt(v)+' t'])),['一般企業の創業 ／ 廃業',z.entry+' ／ '+z.exit+' 社'],['木材',z.wood||0],[c.mineral+' ／ 残存量',(z.mined||0)+' ／ '+fmt(c.ore)+' t'],['金・貴金属 ／ 残存量',(z.goldOut||0)+' ／ '+z.gold],['製造枠 ／ 使用', (z.cap||0)+' ／ '+((z.cap||0)-(z.left||0))],['製造用電力 ／ 作業員',(z.load||0)+' MW ／ '+(z.staff||0)+' 人']])
+  h+='<small>農地・漁港で食料を増産。埋蔵資源に合う設備で採掘量が増えます。金は鉱山で採掘できます。</small><div class="fields">'+[[4,'農地'],[5,'漁港'],[16,c.mineral==='原油'?'油田':c.mineral==='天然ガス'?'ガス田':'鉱山'],[3,'工場'],[6,'発電所'],[17,'物流']].map(([k,n])=>'<button onclick="urbanPage('+id+',0,'+k+')">'+n+' ›</button>').join('')+'</div>'
+  h+=choice('企業別の生産状況　›',z.firms.map(f=>goods7[f.k]+' '+f.reason).join(' ／ ')||'企業を誘致できます','industry7('+id+',1)')
+  const stopped=s.land.filter(x=>g.world.cities[x].biz.firms.some(f=>f.reason.endsWith('不足')))
+  if(stopped.length)h+='<b>国内の生産不足　'+stopped.length+'都市</b>'+stopped.map(x=>choice(R[x].label+'　›',g.world.cities[x].biz.firms.filter(f=>f.reason.endsWith('不足')).map(f=>goods7[f.k]+' ／ '+f.reason).join('、'),'industry7('+x+',1)')).join('')
+  if(m.news.length)h+=ledger('直近の国内動向',m.news.slice(0,6).map(t=>[t,'']))
+ }else if(tab===1){
+  h+='<small>主要企業は都市ごとに3社まで。利益を蓄えて成長し、資金がマイナスになると倒産します。原料は国内備蓄を使用。中間材から順に生産し、同じ品目は増産企業を優先します。未出資の民間企業は赤字が5か月続くと海外移転することがあります。</small>'
+  for(const [j,f] of z.firms.entries()){
+   h+='<section class="ap job"><h3>'+goods7[f.k]+'　'+(f.state?'国営':'民間')+' Lv.'+f.size+'</h3><small>原料　'+recipe7[f.k].map(k=>goods7[k]+'（在庫'+m.stock[k]+'）').join('・')+'<br>1単位ごとに各1、人員60人、電力'+(f.k===16?3:2)+' MW</small><p>'+modes7[f.mode]+' ／ 前月生産 '+f.out+' ・ '+f.reason+'<br>企業資金 '+f.cash+'　営業損益 '+f.profit+'<br>次月の単位粗利見込み '+((m.price[f.k]-sumOf(recipe7[f.k],v=>m.price[v]))/2).toFixed(1)+'　返済額 '+f.debt+'</p><div class="fields">'+modes7.map((n,k)=>button(12,j,k,n)).join('')+'</div><div class="fields">'+button(2,j)+button(f.state?4:3,j)+button(7,j)+'</div></section>'
+  }
+  h+='<small>国有化・民営化には借入の完済と持株の売却が必要です。</small>'
+  if(z.firms.length<3){
+   const options=products7.filter(k=>!z.firms.some(f=>f.k===k))
+   const sel=options.includes(item)?item:options[0]
+   h+=picker('生産品目','pick7',options.map(k=>[k,goods7[k]]),sel,'industry7('+id+',1,+this.value)')+'<small>必要原料　'+recipe7[sel].map(k=>goods7[k]).join('・')+'</small><div class="pair">'+button(0,0,sel)+button(1,0,sel)+'</div>'
+  }
+  const missing=[...new Set(z.firms.filter(f=>f.mode).flatMap(f=>recipe7[f.k].filter(k=>m.stock[k]<f.mode*f.size)))]
+  if(missing.length)h+='<b>不足原料の仕入れ</b><div class="deskgrid">'+missing.map(k=>button(9,0,k,goods7[k]+' × 2')).join('')+'</div>'
+  h+=choice('商品市場　›','国内在庫と相場を確認','industry7('+id+',2)')
+ }else if(tab===2){
+  h+=picker('国内25商品','market7',goods7.map((n,k)=>[k,n]),item,'industry7('+id+',2,+this.value)')
+  const k=item
+  h+=ledger(goods7[k]+' ／ 国内全体',[[k===8?'余剰電力':'現在庫',fmt(m.stock[k])+unit7(k)],['前月生産 ／ 消費',fmt(m.made[k])+' ／ '+fmt(m.used[k])],['未充足需要',fmt(m.gap[k])],['価格 ／ 前月差',m.price[k]+' ／ '+(m.delta[k]>0?'＋':'')+m.delta[k]],['原料',recipe7[k]?.map(j=>goods7[j]).join('・')||'一次生産']])
+  h+=k===8?'<small>電力は貯蔵・売買できません。</small>':'<small>外部市場で1口 '+(k<3?'10,000':'2')+unit7(k)+'。仕入れは相場の110%切り上げ、売却は80%切り捨て。食料は12か月分まで。</small><div class="pair">'+button(9,0,k)+button(10,0,k)+'</div>'
+  h+='<p class="sub">供給網　／　商品を選択して詳細を確認</p><div class="deskgrid">'+goods7.map((n,j)=>'<button onclick="industry7('+id+',2,'+j+')">'+n+'<small>在庫 '+fmt(m.stock[j])+' ・ 価格 '+m.price[j]+(m.gap[j]?' ／ 不足':'')+'</small></button>').join('')+'</div>'
+ }else{
+  h+=ledger('国内産業銀行 ／ '+(b.failed?'破綻':'営業中'),[['貸出余力',b.funds],['累積貸倒損失',b.loss+' ／ 12'],['政策金利',s.rate+'%'],['次月の国庫配当',m.div]])
+  if(b.failed)h+='<div class="pair">'+button(8)+'</div>'
+  h+='<p class="sub">銀行融資は6か月後に元利一括返済。貸倒損失12で破綻します。上場株は各社1口まで。四半期ごとに黒字かつ資金4以上なら持株に1、国営企業に2を配当します。</p>'
+  z.firms.forEach((f,j)=>{
+   h+='<section class="ap"><b>'+goods7[f.k]+'　'+(f.state?'国営':('株価 '+f.share+(f.owned?' ／ 取得 '+f.owned:' ／ 未保有')))+'</b><p class="sub">'+(f.debt?monthLabel(f.due)+' 返済 '+f.debt:'借入なし')+'</p><div class="pair">'+(f.state?'':button(f.owned?6:5,j))+button(7,j)+'</div></section>'
+  })
+  h+=choice('企業経営　›','国有化・民営化・企業誘致','industry7('+id+',1)')
+ }
+ deskView('産業・企業',h+monthEndButton())
+}
+
 function initWorld(){
  initJobs()
- if(g.world?.version===2){for(const id of regions)develop6(id,g.world.cities[id],false);initFinance();openOffice();return}
+ if(g.world?.version===2){for(const id of regions)if(!g.world.cities[id].urban||!g.world.cities[id].sites)develop6(id,g.world.cities[id],false);init7();initFinance();openOffice();return}
  g.world={version:2,cities:[null,...regions.map(newCity)],states:[null,...ids.map(newCountry)]}
  refreshWorld(false)
- initFinance();openOffice()
+ init7();initFinance();openOffice()
 }
 function updateCity(id,c,step,month){
  const moved=c.owner!==g.o[id]
- if(moved){c.welfare=[];c.owner=g.o[id];c.stable=c.owner===R[id].pref?80:40}
+ if(moved){if(c.biz){c.biz.plan=0;for(const f of c.biz.firms){if(f.debt)g.world.states[c.owner].market.bank.loss+=f.debt;f.owned=0;f.state=false;f.debt=f.due=0;f.mode=1}}c.welfare=[];c.owner=g.o[id];c.stable=c.owner===R[id].pref?80:40}
  const u=develop6(id,c,step),[eco,farm,infra,tech,grid]=c.attr
  if(step){
   c.births=iround((c.pop-c.old-c.young)*(.00065+c.happy*.000006)*u.birth)
@@ -589,11 +846,12 @@ function updateCity(id,c,step,month){
  c.jobless=iround(labor*limits(8-u.jobs-eco*.07+(65-c.happy)*.04,1,20)/100)
  c.employed=labor-c.jobless
  c.unemployment=iround(1000*c.jobless/Math.max(1,labor))/10
+ const focus7=c.biz?.plan||0
  const peak=[1,2,7,8,12].includes(month)
- c.need=iround(c.pop*((peak?1.2:1)+u.load)/1000+c.companies*.012)
+ c.need=iround(c.pop*((peak?1.2:1)+u.load+(focus7 ? .025 : 0))/1000+c.companies*.012)
  c.power=iround(c.pop*(.57+u.grid+grid*.013)/1000)
  c.eaten=iround(c.pop*.045)
- c.crop=iround(c.pop*.045*(.31+u.crop+farm*.014)*([9,10].includes(month)?1.38:month<=2?.78:1))
+ c.crop=iround((focus7===1?1.15:1)*c.pop*.045*(.31+u.crop+farm*.014)*([9,10].includes(month)?1.38:month<=2?.78:1))
  syncWorks(id,c)
 }
 function syncWorks(id,c){
@@ -611,10 +869,7 @@ function refreshWorld(step,before=0,cost=0){
   updateCity(id,c,step,month)
   const s=states[c.owner];s.land.push(id)
   for(const k of ['births','deaths','pop','need','power','crop','eaten','employed','jobless'])s[k]+=c[k]
-  if(step){
-   const mined=Math.min(c.ore,iround(c.attr[2]/10)+c.urban.ore)
-   c.ore-=mined;s.reserves[c.mineral]=(s.reserves[c.mineral]||0)+mined
-  }else s.reserves[c.mineral]=(s.reserves[c.mineral]||0)+id%20+10
+  if(!step)s.reserves[c.mineral]=(s.reserves[c.mineral]||0)+id%20+10
  }
  for(const i of ids){
   const s=states[i],land=s.land
@@ -631,15 +886,15 @@ function refreshWorld(step,before=0,cost=0){
   if(!land.length){s.food=0;s.admin=0;continue}
   const avg=fn=>iround(land.reduce((v,id)=>v+fn(cities[id])*cities[id].pop,0)/s.pop)
   if(!step)s.food=s.eaten*3
-  s.shortage=Math.max(0,s.eaten-s.crop-s.food)
-  if(step)s.food=limits(s.food+s.crop-s.eaten,0,s.eaten*12)
+  if(step)industryMonth7(s)
+  else s.shortage=0
   const deficit=s.need>s.power,stress=Number(deficit)+Number(s.shortage>0)
   for(const id of land){
    const c=cities[id]
    if(step){
     const target=limits(80+c.urban.mood-(i===g.me?taxPressure():0)-c.unemployment*2-stress*7-(c.power<c.need?3:0)-(100-c.stable)*.22)
     c.happy=limits(c.happy+Math.sign(target-c.happy))
-    const shifts=[iround((c.happy-60)/6)-stress,iround((c.crop/c.eaten-1)*7),iround((c.stable-90)/8),Math.min(6,Math.floor(g.turn/12)),iround((c.power/c.need-1)*8),iround((g.s[i]-50)/6)]
+    const shifts=[c.biz.tilt+iround((c.happy-60)/6)-stress,iround((c.crop/c.eaten-1)*7),iround((c.stable-90)/8),Math.min(6,Math.floor(g.turn/12)),iround((c.power/c.need-1)*8),iround((g.s[i]-50)/6)]
     if(i===g.me){
      const f=treasury()
      shifts[0]+=iround((20-f.tax[1])*.3)+(f.stim?4:0)+(f.mode===1?2:f.mode===2?-2:0)-iround((s.rate-1)*.8)
@@ -664,6 +919,7 @@ function refreshWorld(step,before=0,cost=0){
   }
   if(i!==g.me||!step)s.grade=s.debt<=s.cash?'AA':s.debt<=s.cash*2?'A':'BBB'
  }
+ if(step)relocate7()
 }
 function policyBoost(d){
  const c=g.world.cities[d.city],k=fieldIndex[d.i]
@@ -685,7 +941,7 @@ function statBook(id=0){
  const focus=c||s
  let html=head+'<div class="stathero"><small>'+(c?R[id].label:'総人口')+'</small><strong>'+fmt(focus.pop)+' 人</strong><span>満足度 '+focus.happy+'%</span></div>'
  if(c){
-  html+=urbanLink(id)+ledger('人口と雇用',[['年少人口',fmt(c.young)+' 人'],['生産年齢人口',fmt(c.pop-c.young-c.old)+' 人'],['高齢人口',fmt(c.old)+' 人'],['前月の出生・死亡',fmt(c.births)+' ／ '+fmt(c.deaths)+' 人'],['雇用者数',fmt(c.employed)+' 人'],['失業率',c.unemployment+'%'],['統治安定度',c.stable+'%']])
+  html+=urbanLink(id)+industryLink7(id)+ledger('人口と雇用',[['年少人口',fmt(c.young)+' 人'],['生産年齢人口',fmt(c.pop-c.young-c.old)+' 人'],['高齢人口',fmt(c.old)+' 人'],['前月の出生・死亡',fmt(c.births)+' ／ '+fmt(c.deaths)+' 人'],['雇用者数',fmt(c.employed)+' 人'],['失業率',c.unemployment+'%'],['統治安定度',c.stable+'%']])
   html+=supply(c)+ledger('産業と施設',[['主要産業',c.sector],['企業数',fmt(c.companies)+' 社'],['埋蔵資源',c.mineral+' '+fmt(c.ore)+' t'],['既存施設',c.assets.join('・')],['建設中',c.building.join('・')||'なし'],['その他の実施政策',c.works.map(d=>d.title+'（'+(d.paused?'一時停止':monthLabel(d.due))+'）').join('、')||'なし']])
  }else{
   html+=ledger('国家概要',[['首都',R[s.capital].label],['領土',s.land.length+' 都市'],['前月の出生・死亡',fmt(s.births)+' ／ '+fmt(s.deaths)+' 人'],['支持率',s.support+'%'],['残り行政力',available()+' / '+s.admin+' pt'],['雇用者数',fmt(s.employed)+' 人'],['失業率',(100*s.jobless/(s.employed+s.jobless)).toFixed(1)+'%']])
@@ -1020,7 +1276,7 @@ function council(foreign=false,i){
  if(!ready('知事決裁'))return
  const q=inbox(),urgent=q.filter(a=>a.level>=2)
  const menus=[['重要案件',urgent.length+'件','pending(true)'],['決裁待ち',q.length+'件（重要含む）','pending(false)'],['新規政策','6部局・18分野','catalog()'],['実施中',activeJobs().length+'件・維持 '+services().length+'件','records(true)'],['決裁履歴',(g.decisions||[]).length+'件','records(false)'],['行政管理','部局・一任方針','adminDesk()']]
- show('知事決裁','<div class="row deskbar"><b>'+nameOf(g.me)+'　'+R[homeCity()].label+'</b><span>資金 '+g.cash+'</span></div><button class="overview" onclick="statBook()">国家統計　›<small>'+monthLabel()+' ・ '+fmt(g.world.states[g.me].pop)+'人</small></button>'+adminBar()+finLink()+urbanLink()+monthEndButton()+(g.officeMonth.items.length?'<p class="sub" role="status">'+g.officeMonth.items[0].msg+'</p>':'')+extraRequest()+'<div class="deskgrid">'+menus.map(([label,sub,fn],n)=>'<button onclick="'+fn+'"><span>'+label+'</span><small>'+sub+'</small></button>').join('')+'</div><p class="sub">今期の提案　／　第'+g.turn+'ターン</p>'+(q.length?proposal(q[0]):'今期の提案はすべて処理済みです。')+'<div class="pair"><button onclick="quick()">国内の即決</button><button onclick="quick(true)">外交の即決</button></div>')
+ show('知事決裁','<div class="row deskbar"><b>'+nameOf(g.me)+'　'+R[homeCity()].label+'</b><span>資金 '+g.cash+'</span></div><button class="overview" onclick="statBook()">国家統計　›<small>'+monthLabel()+' ・ '+fmt(g.world.states[g.me].pop)+'人</small></button>'+adminBar()+finLink()+urbanLink()+industryLink7()+monthEndButton()+(g.officeMonth.items.length?'<p class="sub" role="status">'+g.officeMonth.items[0].msg+'</p>':'')+extraRequest()+'<div class="deskgrid">'+menus.map(([label,sub,fn],n)=>'<button onclick="'+fn+'"><span>'+label+'</span><small>'+sub+'</small></button>').join('')+'</div><p class="sub">今期の提案　／　第'+g.turn+'ターン</p>'+(q.length?proposal(q[0]):'今期の提案はすべて処理済みです。')+'<div class="pair"><button onclick="quick()">国内の即決</button><button onclick="quick(true)">外交の即決</button></div>')
 }
 function proposal({i,level,end}){
  return choice('<span class="priority p'+level+'">'+urgency[level]+'</span>'+policies[i][1],bureau(i)+' ・ '+policies[i][6]+' pt ・ 第'+end+'ターンまで','draft('+i+',1)')
@@ -1030,7 +1286,7 @@ function pending(high){
  deskView(high?'重要案件':'決裁待ち','<small>提案は3ターンごとに更新。期限を過ぎると取り下げられます。</small>'+(rows.map(proposal).join('')||'<p>現在、該当する案件はありません。</p>'))
 }
 function catalog(){
- deskView('新規政策',adminBar()+finLink()+urbanLink()+bureaux.map((b,n)=>'<div class="unit"><b>'+b+'</b><div class="fields">'+policies.slice(n*3,n*3+3).map(([label],j)=>'<button onclick="draft('+(n*3+j)+',0)">'+label+'<small>'+policies[n*3+j][6]+' pt</small></button>').join('')+'</div></div>').join(''))
+ deskView('新規政策',adminBar()+finLink()+urbanLink()+industryLink7()+bureaux.map((b,n)=>'<div class="unit"><b>'+b+'</b><div class="fields">'+policies.slice(n*3,n*3+3).map(([label],j)=>'<button onclick="draft('+(n*3+j)+',0)">'+label+'<small>'+policies[n*3+j][6]+' pt</small></button>').join('')+'</div></div>').join(''))
 }
 const mandates=['状況に応じる','収益を優先','守備を優先','成果に賭ける']
 function adminDesk(){
@@ -1123,7 +1379,7 @@ function supplyPool(){
  const s=g.world.states[g.me],stock=s.reserves
  return {stock:{...stock},sites:{},money:g.cash}
 }
-const materials=['鉄鉱石','銅','レアメタル']
+const materials=['建設資材','鉄鉱石','銅','レアメタル']
 function planMonth(d,pool){
  const bill=d.legacy?0:Math.ceil((d.b-d.paid)/(3-d.done))
  const need=inputs(d),site=pool.sites[d.city]??=siteCapacity(g.world.cities[d.city])
@@ -1231,7 +1487,7 @@ function jobSummary(){
 function jobsPage(){
  const q=forecast()
  const stock=g.world.states[g.me].reserves
- let h=jobSummary()+ledger('国内の工事用資材',materials.map(k=>[k,fmt(stock[k]||0)+' t']))+'<small>上から順に着工。予測は現在の資金と備蓄に基づきます。資材は鉄鉱石・銅・レアメタルの順で消費します。</small>'
+ let h=jobSummary()+ledger('国内の工事用資材',materials.map(k=>[k,fmt(stock[k]||0)+' t']))+'<small>上から順に着工。予測は現在の資金と備蓄に基づきます。資材は建設資材・鉄鉱石・銅・レアメタルの順で消費します。</small>'
  h+=activeJobs().map((d,n)=>{
   const {issues,bill,need}=q[n]
   const capacityNow=siteCapacity(g.world.cities[d.city])
@@ -1287,7 +1543,7 @@ function quick(foreign=false,i){
  quickChoice(7,'③ 地場産業に投資','資金−5 ・ 今期から毎ターンの収入＋1','act(7)',g.cash<5)
  deskView('方針の即決',adminBar()+tabs+context+'<p class="sub">資金 '+g.cash+'　各案は全相手を通じて月1回まで。月は進みません。</p>'+opts+monthEndButton())
 }
-function help(){show('遊び方','<p>「知事決裁」→「都市開発・生活政策」で施設の建設や生活支援ができます。施設は最大Lv.5で、追加した1レベルにつき毎年資金1を徴収します。外交で相手を選び、宣戦布告と進攻、合併交渉ができます。知事決裁の「新規政策」から対象都市と予算を指定し、3案または一任を選びます。行政ポイントと資金があれば同じ月に複数回決裁できます。行政管理で追加予算を投入できます。継続案は着手金と分割払いで進めます。人員・電力・資材・資金が不足すると延期し、失敗率が上がります。「実施中」で予算変更、一時停止、優先順位の変更、外部調達、中止が可能です。完成後は維持費が発生します。実施中の都市を失うと政策は中止されます。国内・外交の即決も利用できます。タイムラインは最新100ターンの記録です。</p><p>全国285領土をすべて自分の色にすると勝利。領土がなくなると敗北です。</p><p>人口と面積の概数で各県を5〜8領土に配分。領土名は地域を代表する市区町村です。境界とラベルの位置はゲーム用の概略です。金色の点が示す初期本拠を失っても残りの領土で継続できます。</p><p>都市名や領土をタップすると、都市名と現在の所属が表示されます。自国領では経済力・食料・インフラ・技術力・電力・軍事力を各100点満点で表示します。政策や毎月の人口・需給に応じて変動します。自国の都市統計と、知事決裁の国家統計から確認できます。×で閉じても選択は残ります。選択後に＋でその県を拡大できます。地図は一部の離島を省略。北海道と青森、鹿児島と沖縄などは海路で隣接します。</p><p><b>進攻</b> は隣接する1領土を獲得。<b>合併交渉</b> は相手の全領土を獲得。失敗しても費用はかかります。</p><p>戦力は基礎値（50〜100）に領土数の平方根×5を足して四捨五入。強化で基礎値が8上がります。交易は追加収入です。</p><p>「翌月へ」または進攻・合併交渉で月が進み、行政ポイントが回復します。最大10勢力が動き、税収・産業収入から行政費、元利返済、維持費、工程代金を順に精算します。行政費や元利返済の未払いが3か月続くと財政破綻です。最初の2ターンは攻撃されません。以降は毎ターン最大1回攻撃されます。</p>')}
+function help(){show('遊び方','<p>「産業・企業」で生産方針を選び、企業の原料と電力を確保しましょう。月末は工事、採掘、加工、国内消費、価格更新の順です。領土喪失時は現地の保有株や経営権を失います。</p><p>「知事決裁」→「都市開発・生活政策」で施設の建設や生活支援ができます。施設は最大Lv.5で、追加した1レベルにつき毎年資金1を徴収します。外交で相手を選び、宣戦布告と進攻、合併交渉ができます。知事決裁の「新規政策」から対象都市と予算を指定し、3案または一任を選びます。行政ポイントと資金があれば同じ月に複数回決裁できます。行政管理で追加予算を投入できます。継続案は着手金と分割払いで進めます。人員・電力・資材・資金が不足すると延期し、失敗率が上がります。「実施中」で予算変更、一時停止、優先順位の変更、外部調達、中止が可能です。完成後は維持費が発生します。実施中の都市を失うと政策は中止されます。国内・外交の即決も利用できます。タイムラインは最新100ターンの記録です。</p><p>全国285領土をすべて自分の色にすると勝利。領土がなくなると敗北です。</p><p>人口と面積の概数で各県を5〜8領土に配分。領土名は地域を代表する市区町村です。境界とラベルの位置はゲーム用の概略です。金色の点が示す初期本拠を失っても残りの領土で継続できます。</p><p>都市名や領土をタップすると、都市名と現在の所属が表示されます。自国領では経済力・食料・インフラ・技術力・電力・軍事力を各100点満点で表示します。政策や毎月の人口・需給に応じて変動します。自国の都市統計と、知事決裁の国家統計から確認できます。×で閉じても選択は残ります。選択後に＋でその県を拡大できます。地図は一部の離島を省略。北海道と青森、鹿児島と沖縄などは海路で隣接します。</p><p><b>進攻</b> は隣接する1領土を獲得。<b>合併交渉</b> は相手の全領土を獲得。失敗しても費用はかかります。</p><p>戦力は基礎値（50〜100）に領土数の平方根×5を足して四捨五入。強化で基礎値が8上がります。交易は追加収入です。</p><p>「翌月へ」または進攻・合併交渉で月が進み、行政ポイントが回復します。最大10勢力が動き、税収・産業収入から行政費、元利返済、維持費、工程代金を順に精算します。行政費や元利返済の未払いが3か月続くと財政破綻です。最初の2ターンは攻撃されません。以降は毎ターン最大1回攻撃されます。</p>')}
 function ranking(){show('勢力一覧',g?alive().map((i,n)=>'<div class=line><b>'+(n+1)+'　'+nameOf(i)+(i===g.me?'（自分）':'')+'</b>　'+count(i)+'領土'+(i===g.me?'　戦力 '+power(i):'')+'<br><small>'+ids.filter(p=>P[p].regions.some(x=>g.o[x]===i)).map(p=>short(p)+' '+P[p].regions.filter(x=>g.o[x]===i).length+'/'+P[p].regions.length).join('・')+'</small></div>').join(''):'開始後に順位を表示します')}
 function restart(){if(!g)return clearGame();show('最初から遊びますか？','<p>現在のセーブデータが消えます。</p><button onclick="clearGame()">データを消してやり直す</button>')}
 function clearGame(){$('modal').close();g=null;t=0;try{localStorage.removeItem('retto47_v1');localStorage.removeItem(key)}catch{}$('save').textContent='';resetView();render()}
