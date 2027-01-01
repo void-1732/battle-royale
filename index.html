@@ -154,16 +154,35 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
  #modal{max-height:98dvh}.tabs14 button{display:flex;align-items:center;justify-content:center;padding:5px 0}
  #foot14:not(:empty),#modal>.row{padding:2px 10px}#count14:not(:empty){left:auto;right:1px;top:0}
 }
+.gear15{color:#c0d8e8;display:grid;place-items:center;background:none;border:0;padding:0;width:40px;height:100%;flex:none}
+#info{margin-left:auto;white-space:normal;flex-wrap:wrap;justify-content:end;line-height:1.25;gap:1px 6px}
+@media(max-width:420px){header{padding:0 4px 0 8px}#info{font-size:10px}header h1{font-size:14px}}
+.buildtabs{grid-template-columns:repeat(3,1fr)}
+.buildtabs button{min-height:40px;align-content:center;padding:5px 0}
+.b15{border:1px solid #304e67;border-radius:14px;padding:12px;background:#112a40;margin:9px 0;font-variant-numeric:tabular-nums}
+.b15 .row{flex-wrap:wrap}.b15 small,.note15{color:#b1cbdf;display:block;font-size:12px}
+.b15 strong{color:#91e6d9}.b15 .warn15{color:#ffb396}
+.bar15{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:2px 10px;margin-top:5px;font-size:12px;color:#c7dbea}
+.bar15 i{height:8px;background:#071b2d;border-radius:3px;overflow:hidden}
+.bar15 em{height:100%;display:block;background:#5bd1be;border-radius:3px}
+.bar15 i:nth-of-type(2) em{background:#f4c573}
+.bar15 span{text-align:right}
+.find15{width:100%;font:16px system-ui;padding:11px;background:#08192b;border:1px solid #456580;color:white;border-radius:10px;margin:8px 0}
+.b15 button{min-height:42px;margin-top:7px;width:100%}
+.b15 .grade15{display:inline-block;padding:2px 9px;background:#204e56;color:#9ef0d9;border-radius:7px;margin-right:7px}
+.b15 p{margin:7px 0;font-size:13px}
+.b15 summary{cursor:pointer;min-height:40px;padding:10px 0;color:#9de3e1;font-size:13px}.b15 .b15{background:#0b2032;padding:8px}.b15 .b15 strong{font-size:13px}
 </style>
-<main><header><h1>◈ 列島争覇</h1><div id="info"></div></header>
+<main><header><h1>◈ 列島争覇</h1><div id="info"></div><button class="gear15" aria-label="設定" onclick="settings()"><svg class="ico14" viewBox="0 0 24 24"><path d="M10 2h4l.7 2.7 2 .9 2.5-1.2 2 3.5-2 2 .1 3.6 2 2-2 3.5-2.6-1.1-2 1L14 22h-4l-.7-3-2-1-2.6 1.1-2-3.5 2-2v-3.5l-2-2 2-3.5 2.6 1 2-.9z M16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0"/></svg></button></header>
 <div class=sea><svg id=map aria-label="日本地図"></svg><div id="pin" hidden></div><aside id="place" hidden role="dialog" aria-labelledby="cityTitle" aria-live="polite"><button type="button" aria-label="都市情報を閉じる" onclick="hidePlace()">×</button><div id="placeBody"></div></aside><div class=stamp id=stamp></div><div class=tools><button onclick="zoom(1.6)">＋</button><button onclick="zoom(.625)">−</button><button onclick="resetView()" aria-label=全体表示>全国</button><button onclick="if(t||g)focusPref(t?R[t].pref:g.me);else zoom(3)">県内</button></div></div>
 <div id="panel"></div>
 <nav aria-label="メインメニュー">
 <button onclick="historyLog()"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12,6 12,12 16,14"/></svg>タイムライン</button>
 <button onclick="diplomacy()"><svg viewBox="0 0 24 24"><polygon points="3,4 21,4 21,17 11,17 6,21 6,17 3,17"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="13" y2="13"/></svg>外交</button>
 <button onclick="council()"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1" fill="#10223a"/><polyline points="8,13 11,16 16,10"/></svg>知事決裁<span id="count14"></span></button>
+<button onclick="build15()"><svg class="ico14" viewBox="0 0 24 24"><path d="M3 21h10M6 21V3h4v18M2 9V6h17l3 3H2M18 9v6m0 0a2 2 0 1 1-2 2M6 3l10 3M6 10l4 5-4 5"/></svg>建設</button>
 <button onclick="if(ready('国家統計'))statBook()"><svg viewBox="0 0 24 24"><path style="stroke:currentColor;stroke-width:1.7" d="M3 3V21H22M8 17V12M13 17V6M18 17V9"/></svg>統計</button>
-<button onclick="settings()"><svg viewBox="0 0 24 24"><line x1="3" y1="7" x2="21" y2="7"/><line x1="3" y1="17" x2="21" y2="17"/><circle cx="8" cy="7" r="3" fill="#10223a"/><circle cx="16" cy="17" r="3" fill="#10223a"/></svg>設定</button>
+
 </nav><div id="save" hidden></div></main>
 <dialog id=modal><div class=row><h2 id=title></h2><button onclick="modal.close()">閉じる</button></div><div id="rail14"></div><div id=body></div><div id="foot14"></div></dialog>
 <script>
@@ -626,7 +645,7 @@ function review6(id,n,mode,auto=false,turn=null){
   for(const x of activeJobs())planMonth(x,pool)
   const {issues,need}=planMonth(d,pool)
   const result=mode===3?'全レベルと効果を失います':mode===2?'健全度を100%に回復':'Lv.'+((s?.lv||0)+1)+' ／ 年間維持費 ＋1'
-  deskView('工事の決裁', '<h3>'+R[id].label+' ／ '+d.title+'</h3><p>'+(auto?'一任案　':'')+f.group+' ・ '+attrNames[f.attr]+'・'+f.effect+'<br>'+result+'</p>'+ledger('標準3か月・固定予算',[['総額 ／ 着手金',b+' ／ '+d.paid],['行政力',available()+' → '+(available()-pt)+' pt'],['毎月の必要量',need.workers+'人・'+need.mw+' MW・'+need.tons+' t'],['完成予定',monthLabel(d.due)]])+'<p class="sub">残額は工程ごとに分割払い。'+(issues.length?'不足見込み　'+issues.join('・')+'。':'')+'不足時は延期。「実施中」から外部調達できます。</p><div class="pair"><button onclick="urbanPage('+id+','+Number(mode>0)+','+f.cat+')">戻る</button><button class="gold" '+(off?'disabled':'')+' onclick="review6('+[id,n,mode,auto,g.turn].join(',')+')">'+(off?'資金・行政力不足':'決裁する')+'</button></div>')
+  deskView('工事の決裁', '<h3>'+R[id].label+' ／ '+d.title+'</h3><p>'+(auto?'一任案　':'')+f.group+' ・ '+attrNames[f.attr]+'・'+f.effect+'<br>'+result+'</p>'+ledger('標準3か月・固定予算',[['総額 ／ 着手金',b+' ／ '+d.paid],['行政力',available()+' → '+(available()-pt)+' pt'],['毎月の必要量',need.workers+'人・'+need.mw+' MW・'+need.tons+' t'],['完成予定',monthLabel(d.due)]])+'<p class="sub">残額は工程ごとに分割払い。'+(issues.length?'不足見込み　'+issues.join('・')+'。':'')+'不足時は延期。「実施中」から外部調達できます。</p><div class="pair"><button onclick="'+(parent14==='建設'?'back15()':'urbanPage('+id+','+Number(mode>0)+','+f.cat+')')+'">戻る</button><button class="gold" '+(off?'disabled':'')+' onclick="review6('+[id,n,mode,auto,g.turn].join(',')+')">'+(off?'資金・行政力不足':'決裁する')+'</button></div>')
   return
  }
  if(turn!==g.turn||off)return
@@ -991,11 +1010,8 @@ function prepare8(s){
   notify8(s,R[v.to].label+'に'+goods7[v.k]+'が'+v.n+'到着');return false
  })
 }
-function dispatch8(s,use){
- const {graph,edges}=graph8(s)
- s.need=s.power=0
- for(const id of s.land){
-  const c=city8(id),u=c.net,l=n=>level7(c,n),p=c.pop/1000
+function generate15(s,id,c,use){
+ const u=c.net,l=n=>level7(c,n),p=c.pop/1000
   const thermal=l('火力発電所'),nuclear=l('原子力発電所')
   const burn=(k,lv)=>{
    const requested=Math.ceil(lv*2)
@@ -1011,9 +1027,16 @@ function dispatch8(s,use){
   // 保有済みの地域電源と新設電源を分離。燃料不足時は新設分のみ出力を抑制。
   const base=Math.max(.55,.57+(c.attr[4]-c.urban.shift[4])*.013)+l('発電所')*.16
   u.gen=iround((1+.05*techLv(s.id,1))*p*(base+gas*.30+atom*.50+water+renewable)*(1-u.damage/100))
-  if(id===s.capital&&s.net.incoming){u.gen+=s.net.incoming;s.net.incoming=0}
   u.raw=c.need;u.saved=iround(u.raw*u.cut*.1)
   c.need=Math.max(1,iround(u.raw*(1.04-u.rate*.04))-u.saved)
+}
+function dispatch8(s,use){
+ const {graph,edges}=graph8(s)
+ s.need=s.power=0
+ for(const id of s.land){
+  const c=city8(id),u=c.net,l=n=>level7(c,n)
+  generate15(s,id,c,use)
+  if(id===s.capital&&s.net.incoming){u.gen+=s.net.incoming;s.net.incoming=0}
   u.flow=0;u.battery=0
   const cap=Math.floor((80+16*techLv(s.id,2))*l('蓄電池'));u.charge=Math.min(u.charge,cap)
   const discharge=Math.min(u.charge,Math.max(0,c.need-u.gen))
@@ -2908,11 +2931,172 @@ function council(foreign=false,i){
 let parent14='',city14=0
 function return14(){
  if(!$('modal').open||!g||finish())return backDesk
+ if(parent14==='建設')return '<button onclick="back15()">‹ 建設</button>'
  if(parent14==='国家政策')return '<button onclick="nation13()">‹ 国家政策</button>'
  if(parent14==='都市政策'&&own6(city14))return '<button onclick="cities13('+city14+')">‹ 都市政策</button>'
  return backDesk
 }
+// 建設の試算は都市の複製だけで行い、国内備蓄・送電網・工事枠を消費しない。
+const tabs15=['おすすめ','新規建設','増設・改修','一括建設','工事状況','施設一覧']
+let tab15=0,focus15=0,query15='',ranked15=null
+function bars15(title,a,b,unit,max=Math.max(a,b),labels=['供給','需要']){
+ const line=(x,k)=>'<label>'+labels[k]+'</label><i><em style="width:'+100*x/Math.max(1,max)+'%"></em></i><span>'+fmt(x)+'</span>'
+ return '<div class="b15"><div class="row"><b>'+title+'</b><strong class="'+(a<b?'warn15':'')+'">'+(a<b?'不足 ':a>b?'余剰 ':'均衡 ')+fmt(Math.abs(a-b))+' '+unit+'</strong></div><div class="bar15">'+line(a,0)+line(b,1)+'</div></div>'
+}
+function sample15(id,f,mode){
+ const c=JSON.parse(JSON.stringify(city8(id))),s=ownState()
+ if(f){
+  if(!mode){c.assets.push(f.name);c.sites[f.name]={hp:100,lv:1}}
+  else if(mode===1)c.sites[f.name].lv++
+  else c.sites[f.name].hp=100
+  const prev=c.urban.shift[f.attr]
+  develop6(id,c,false)
+  c.attr[f.attr]=limits(c.attr[f.attr]+c.urban.shift[f.attr]-prev)
+ }
+ updateCity(id,c,false,(g.turn-1)%12+1)
+ generate15(s,id,c,(k,n)=>Math.min(n,s.reserves[goods7[k]]??s.market.stock[k]??0))
+ return c
+}
+function candidate15(id,n,mode){
+ const c=city8(id),f=sites6[n],v=c.sites[f.name],cat=f.cat
+ const block=busy6(id,f.name)?'工事・政策管理中':v?.private?'民間施設':!mode&&v?'設置済み':mode&&!v?'未設置':mode===1&&v.lv>=5?'最大レベル':mode===2&&v.hp===100?'改修不要':''
+ if(block)return {id,block,score:-1}
+ const d=job13(id,f,mode,false,[f.cost,Math.ceil(f.cost*.75),Math.ceil(f.cost*.4)][mode],mode?5:10)
+ const pool=supplyPool();pool.money-=d.paid
+ for(const x of activeJobs())planMonth(x,pool)
+ const {issues}=planMonth(d,pool),lock=[]
+ if(g.cash<d.paid)lock.push('着手金不足')
+ if(available()<d.pt)lock.push('行政力不足')
+ const a=sample15(id),b=sample15(id,f,mode),u=a.urban,w=b.urban
+ const grid=cat===6,food=[4,5].includes(cat),homes=cat===1
+ const deficit=grid||cat===7?c.need-c.power:food?c.eaten-c.crop:homes?c.pop-u.homes:0
+ const delta=(x,y)=>fmt(x)+' → '+fmt(y)
+ const point=attrNames[f.attr]+' '+delta(a.attr[f.attr],b.attr[f.attr])
+ let why=point,benefit=b.attr[f.attr]-a.attr[f.attr],urgent=false
+ if(grid){benefit=b.net.gen-a.net.gen;why='発電量 '+delta(a.net.gen,b.net.gen)+' MW'}
+ else if(food){benefit=b.crop-a.crop;why='食料生産 '+delta(a.crop,b.crop)+' t'}
+ else if(homes){benefit=w.homes-u.homes;why='住宅定員 '+delta(u.homes,w.homes)+' 人'}
+ else if(cat===0){why='行政力への加算 '+delta(u.admin,w.admin);benefit=w.admin-u.admin}
+ else if(cat===16){why='採掘への加算 '+delta(u.ore,w.ore);benefit=w.ore-u.ore}
+ else if([12,19].includes(cat)){benefit=iround((u.mortality-w.mortality)*100);why='死亡率の係数 '+delta(iround(100*u.mortality),iround(100*w.mortality))+'%'}
+ else if(cat===15){urgent=A[id].some(j=>g.o[j]!==g.me);why+=(urgent?'・国境沿い':'・内陸の守備')}
+ else if(cat===7){
+  const lines=Object.values(ownState().net.links).filter(e=>!e.k&&(e.a===id||e.b===id)).length
+  if(f.name==='蓄電池'){const cap=x=>Math.floor((80+16*techLv(g.me,2))*level7(x,f.name));why='蓄電容量 '+delta(cap(a),cap(b));benefit=cap(b)-cap(a)}
+  else{why+='・接続送電線 '+lines+' 本';benefit=lines;urgent=lines>0&&c.net.black>0}
+ }
+ else if([8,21].includes(cat)){why='満足度への加算 '+delta(u.mood,w.mood);benefit=w.mood-u.mood;urgent=c.happy<60}
+ else {benefit=b.employed-a.employed;why='就業者 '+delta(a.employed,b.employed)+' 人';urgent=c.unemployment>=5}
+ const risk=[...issues.map(x=>'工事用'+x+'不足')]
+ if(grid&&['火力発電所','原子力発電所'].includes(f.name)&&b.net.short.length)risk.push('燃料不足 '+b.net.short.join('・'))
+ if(b.need>a.need&&b.need>c.power)risk.push('電力不足の恐れ')
+ if(mode===2){urgent=v.hp<75;why='健全度 '+v.hp+' → 100% ／ '+why}
+ const priority=deficit>0||urgent
+ const grade=lock.length?'不可':risk.length||benefit<=0?'C':priority?'S':(grid||food||homes)&&deficit<0?'B':'A'
+ const score=({S:5,A:4,B:3,C:2,不可:1})[grade]
+ return {id,d,a,b,grade,score,why,benefit,risk,lock,priority,deficit}
+}
+function rank15(n,mode=0){
+ if(!ready('建設')||!sites6[n])return
+ ranked15=[n,mode]
+ const f=sites6[n],rows=ownState().land.map(id=>candidate15(id,n,mode)).sort((a,b)=>b.score-a.score||b.priority-a.priority||b.benefit-a.benefit||b.deficit-a.deficit)
+ let h='<button onclick="back15(true)">‹ '+tabs15[tab15]+'</button><h3>'+f.name+'の'+modes6[mode]+' ／ 候補地</h3>'
+ h+='<small class="note15">S 不足・重点課題に対応 ／ A 効果あり ／ B 供給に余裕 ／ C 注意点あり・効果小。評価内は課題の有無、改善量の順。資金 '+g.cash+' ・ 行政力 '+available()+' pt</small>'
+ const first=rows.find(x=>x.d)
+ if(first)h+='<p>総額 '+first.d.b+' ・ 着手金 '+first.d.paid+' ・ '+first.d.pt+' pt ／ 標準3か月'+(mode===2?'':' ・ 年間維持費 ＋1')+'</p>'
+ h+='<small class="note15">今月と同じ人口・季節・技術での試算。発電量は送電・蓄電前で、各候補が現在の国内燃料を優先使用した場合。完成時の実績は変動します。</small>'
+ for(const x of rows){
+  const {id,d,a,b,grade,why,risk,lock}=x
+  if(!d){h+='<p class="note15">不可　'+regionName(id)+' ／ '+x.block+'</p>';continue}
+  const c=city8(id),food=[4,5].includes(f.cat),homes=f.cat===1
+  const now=food?c.crop-c.eaten:homes?c.urban.homes-c.pop:c.power-c.need
+  h+='<section class="b15"><div class="row"><b><span class="grade15">'+grade+'</span>'+regionName(id)+'</b><small>現在の'+(food?'食料':homes?'住宅':'電力')+(now<0?'不足 ':now?'余剰 ':'均衡 ')+fmt(Math.abs(now))+(food?' t':homes?' 人':' MW')+'</small></div><p>'+why+'</p>'
+  if(a.need!==b.need)h+='<small>電力需要 '+fmt(a.need)+' → '+fmt(b.need)+' MW</small>'
+  if(f.cat===6&&b.net.burn.length)h+='<small>試算時の燃料消費　'+b.net.burn.join('・')+'</small>'
+  if(risk.length||lock.length)h+='<small class="warn15">'+[...lock,...risk].join(' ／ ')+'</small>'
+  const series=z=>food?[z.crop,z.eaten]:homes?[z.urban.homes,z.pop]:[z.net.gen,z.need]
+  const max=Math.max(...series(a),...series(b))
+  const draw=(z,t)=>bars15(t,...series(z),food?'t':homes?'人':'MW',max,food?['生産','消費']:homes?['定員','人口']:['発電','需要'])
+  h+='<details '+(x===first?'open':'')+'><summary>'+(food?'食料':homes?'住宅':'域内発電と需要（送電・蓄電前）')+'の比較</summary>'+draw(a,'建設前の試算')+draw(b,'完成後の試算')+'</details>'
+  if(!lock.length)h+='<button '+(x===first?'class="gold"':'')+' onclick="review6('+[id,n,mode]+')">工事内容を確認　›</button>'
+  h+='</section>'
+ }
+ show('建設',h)
+}
+function back15(list=false){
+ if(!list&&ranked15)return rank15(...ranked15)
+ build15(tab15,focus15,true)
+}
+function catalog15(term){
+ query15=term
+ const q=term.trim().normalize('NFKC'),land=ownState().land
+ let h=''
+ for(const [n,f] of sites6.entries()){
+  if(!(f.name+f.group+f.effect+attrNames[f.attr]).includes(q))continue
+  const items=land.map(id=>city8(id).sites[f.name]).filter(Boolean)
+  if(tab15===2){
+   if(!items.length)continue
+   h+='<div class="b15"><b>'+f.name+' ／ '+items.length+' 都市</b><small>'+f.effect+' ・ 最低健全度 '+Math.min(...items.map(v=>v.hp))+'%</small><div class="pair"><button onclick="rank15('+n+',1)">増設</button><button onclick="rank15('+n+',2)">改修</button></div></div>'
+  }else h+=choice(f.name+'　›',f.group+' ・ '+f.effect+' ／ 総額 '+f.cost+' ・ 設置済み '+items.length+'都市','rank15('+n+')')
+ }
+ return h||'<p>該当する施設がありません。</p>'
+}
+function build15(tab=0,id=0,keep=false){
+ if(!ready('建設'))return
+ tab15=tab;focus15=own6(id)?id:0;ranked15=null
+ if(!keep)query15=''
+ const land=ownState().land,scope=focus15?[focus15]:land,total=fn=>sumOf(scope,i=>fn(city8(i)))
+ const pick=picker('表示範囲','scope15',[[0,'自国全体'],...land.map(i=>[i,regionName(i)])],focus15,'build15('+tab+',+this.value)')
+ let h=''
+ if(tab===0){
+  h=pick+'<small class="note15">今月の需給 ／ 食料は備蓄・取引を除く生産と消費</small>'
+  for(const [title,key,need,unit,names,labels] of [
+   ['電力',c=>c.power,c=>c.need,'MW',['火力発電所','水力発電所','再エネ発電所','原子力発電所','発電所'],['供給','需要']],
+   ['食料',c=>c.crop,c=>c.eaten,'t',['農地','農場','漁港','養殖場'],['生産','消費']],
+   ['住宅',c=>c.urban.homes,c=>c.pop,'人',['住宅地','マンション'],['定員','人口']]]){
+   const low=scope.filter(i=>key(city8(i))<need(city8(i)))
+   h+=bars15(title,total(key),total(need),unit,undefined,labels)
+   if(low.length){
+    low.sort((a,b)=>(need(city8(b))-key(city8(b)))-(need(city8(a))-key(city8(a))))
+    const options=names.map(name=>sites6.findIndex(f=>f.name===name))
+    const picks=options.map(j=>{
+     const target=low.find(i=>!city8(i).sites[sites6[j].name]&&!busy6(i,sites6[j].name))
+     return target?{j,x:candidate15(target,j,0)}:null
+    }).filter(Boolean).sort((a,b)=>b.x.score-a.x.score||b.x.benefit/b.x.d.b-a.x.benefit/a.x.d.b)
+    const n=picks[0]?.j
+    const j=n??options.find(j=>low.some(i=>{const v=city8(i).sites[sites6[j].name];return v&&!v.private&&v.lv<5&&!busy6(i,sites6[j].name)}))
+    h+=choice('不足 '+low.length+' 都市 ・ '+(j==null?'施設一覧へ':sites6[j].name+'の'+(n==null?'増設':'新設')+'候補　›'),low.slice(0,3).map(i=>R[i].label).join('・')+(low.length>3?' ほか':'')+' ／ 自国全域で比較',j==null?'build15(5)':'rank15('+j+','+Number(n==null)+')')
+   }
+  }
+  h+=netLink8(focus15||homeCity())
+ }else if(tab===1||tab===2){
+  h='<small class="note15">'+(tab===1?'全'+sites6.length+'施設から選択 → 自国の候補地を比較':'設置済みの施設を選択 → 増設・改修の候補地を比較')+'</small><input id="find15" class="find15" type="search" aria-label="施設検索" placeholder="施設名・分野・効果で検索" oninput="$(\'list15\').innerHTML=catalog15(this.value)"><div id="list15">'+catalog15(query15)+'</div>'
+  if(tab===1)h+=netLink8()
+ }else if(tab===3){
+  h='<p>対象地域、予算上限、優先順を指定できます。決裁前に各都市の費用と対象外の理由を確認できます。</p>'+choice('一括で新設　›','施設を指定して複数都市に建設','batch13(4,0)')+choice('一括で改修　›','老朽施設を優先して改修','batch13(5,-1)')+manage13()
+ }else if(tab===4){
+  h=choice('工程・外部調達の管理　›','工事と政策をまとめて管理','jobsPage()')
+  const plans=forecast()
+  activeJobs().forEach((d,i)=>{if(d.build||policyAssets[d.i])h+='<div class="b15"><b>'+regionName(d.city)+' ／ '+d.title+'</b><small>'+d.done+' / 3 工程 ・ '+(d.paused?'一時停止':monthLabel(d.due)+'予定')+'</small><progress max="3" value="'+d.done+'"></progress><small class="warn15">'+(d.paused?'':plans[i].issues.map(k=>k+'不足').join('・'))+'</small></div>'})
+  if(!activeJobs().some(d=>d.build||policyAssets[d.i]))h+='<p>進行中の工事はありません。</p>'
+ }else{
+  h=pick
+  for(const i of scope){
+   const c=city8(i)
+   h+='<div class="b15"><b>'+regionName(i)+' ／ '+c.assets.length+' 施設</b>'+c.assets.map(k=>{const v=c.sites[k];return '<p>'+k+' Lv.'+v.lv+'<small>健全度 '+v.hp+'% ・ '+(v.private?'民間':v.units?'年間維持費 '+v.units:'既存・政策施設')+'</small></p>'}).join('')+'<button onclick="urbanPage('+i+',1)">施設を管理　›</button></div>'
+  }
+ }
+ show('建設',h)
+ if(tab===1||tab===2)$('find15').value=query15
+}
+
 function frame14(title){
+ if(title==='建設'&&g&&!finish()){
+  parent14='建設'
+  $('rail14').innerHTML='<div class="tabs14 buildtabs">'+tabs15.map((x,i)=>'<button aria-pressed="'+(tab15===i)+'" onclick="build15('+i+')">'+x+'</button>').join('')+'</div>'
+  $('foot14').innerHTML=''
+  return
+ }
  const a=['知事決裁','国家政策','都市政策','一括指示'].indexOf(title)
  const on=a>=0&&g&&!finish()
  if(on||!$('modal').open)parent14=on?title:''
@@ -3039,9 +3223,9 @@ function cancel13(start){
  if(g.batch13?.start!==start)return
  delete g.batch13;saveGame();council()
 }
-function batch13(){
+function batch13(k=0,v=1){
  if(!ready('一括指示'))return
- draft13={turn:g.turn,k:0,v:1,scope:0,area:0,filter:0,priority:0,omit:[],cap:99999,total:99999,months:1}
+ draft13={turn:g.turn,k,v,scope:0,area:0,filter:0,priority:0,omit:[],cap:99999,total:99999,months:1}
  edit13()
 }
 function change13(key,v){
