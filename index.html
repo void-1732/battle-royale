@@ -185,7 +185,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .categories18{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:3px 0 12px}.categories18 button{padding:7px 4px;min-height:42px;font-size:13px}.categories18 button:last-child{grid-column:span 2}.categories18 [aria-pressed=true]{background:#185253;color:#b3ffee;border-color:#73cabe}
 #place{max-height:calc(100% - 12px);overflow-y:auto}
 #place .jump.geoJump19{background:#faedcf;color:#664218;border:1px solid #b99464}
-.geo19{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 46px;align-items:center;gap:6px;padding:6px 0;font-size:12px;font-variant-numeric:tabular-nums}
+.geo19{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 60px;align-items:center;gap:6px;padding:6px 0;font-size:12px;font-variant-numeric:tabular-nums}
 .geo19 i,.geo19 em{display:block;height:8px;background:#2c4861;border-radius:6px}
 .geo19 em{background:#76d6cb}.geo19 b{text-align:right}.b15 a{color:#9de3e1}
 .land20{display:flex;height:9px;border-radius:10px;background:#304d61;margin:9px 0;overflow:hidden}.land20 i{flex:none;background:#73d6cd}.land20 i+i{background:#ffc567}
@@ -624,9 +624,9 @@ const sites6=[
  ['漁港',5,4,3,1,9,1,'食料生産・水産物'],
  ['鉱山',16,6,4,2,10,0,'都市の埋蔵資源を採掘'],
  ['火力発電所',6,7,3,2,7,4,'燃料を消費して発電'],
- ['原子力発電所',6,12,12,3,7,4,'大出力・ウラン消費'],
- ['水力発電所',6,9,6,1,7,4,'燃料不要・季節変動'],
- ['再エネ発電所',6,4,1,1,7,4,'燃料不要・出力変動'],
+ ['原子力発電所',6,12,12,3,7,4,'大出力・ウラン消費・事故リスク'],
+ ['水力発電所',6,9,6,1,7,4,'燃料不要・渇水時に低下'],
+ ['再エネ発電所',6,4,1,1,7,4,'燃料不要・日照と風で変動'],
  ['送電網',7,5,3,1,7,4,'送電容量・Lv.3から蓄電'],
  ['道路',8,4,2,1,6,2,'生活利便性・道路輸送'],
  ['鉄道',9,7,4,2,6,2,'雇用・大量輸送'],
@@ -682,6 +682,7 @@ function preview21(id,n,mode,auto,path){
  if(paths21[name]&&((mode===1&&!v.path21)||mode===4)){
   h+='<div class="pair">'+[1,2].map(k=>'<button aria-pressed="'+(path===k)+'" '+(path===k?'class="gold" ':'')+(k===v.path21?'disabled ':'')+'onclick="review6('+[id,n,mode,auto,'null',k].join(',')+')">'+paths21[name][k]+'</button>').join('')+'</div>'
  }
+ if(f.cat===6)h+='<p>'+advice22[plants22.indexOf(name)]+'</p>'+compare22(id,f,b)
  if(tips21(name))h+='<p>'+tips21(name)+'</p>'
  if(name==='住宅地')h+='<small>住宅定員　'+fmt(c.urban.homes)+' → '+fmt(b.urban.homes)+' 人</small>'
  if(name==='送電網')h+='<small>蓄電容量　'+storage21(c)+' → '+storage21(b)+'</small>'
@@ -1346,33 +1347,105 @@ function prepare8(s){
   notify8(s,R[v.to].label+'に'+goods7[v.k]+'が'+v.n+'到着');return false
  })
 }
-function generate15(s,id,c,use){
- const u=c.net,l=n=>level7(c,n),p=c.pop/1000
-  const thermal=l('火力発電所'),nuclear=l('原子力発電所')
-  const burn=(k,lv)=>{
-   const requested=Math.ceil(lv*2)
-   if(!requested)return 0
-   const got=use(k,requested)
-   if(got<requested)u.short.push(goods7[k]+' '+(requested-got)+'t')
-   u.burn.push(goods7[k]+' '+got+'t')
-   return lv*got/requested
+const plants22=['火力発電所','原子力発電所','水力発電所','再エネ発電所']
+const labels22=['地域電源','火力','原子力','水力','再エネ','域外受電']
+const advice22=['燃料を確保すれば安定。石炭・天然ガス・原油を選択できます。','大出力。ウランが必要です。事故時は3か月停止。定期点検でリスクを軽減できます。','燃料不要。地域の水資源と季節で変動し、渇水時は出力が低下します。','短工期・燃料不要。日照と風の変化により毎月出力が変動します。']
+const rate22=v=>v?.rate22??100
+const stopped22=(v,t)=>Math.max(0,(v?.restart22||0)-t)
+function risk22(c,t){
+ const v=c.sites.原子力発電所
+ if(!v||!rate22(v)||stopped22(v,t))return 0
+ return (.1+(100-v.hp)*.02+c.net.damage*.025)*(v.exam22>=t?.25:1)*rate22(v)/100
+}
+// 同じ月の同じ地域には同じ天候を適用。比較画面を開いても変化しない。
+function weather22(id,t){
+ const z=geo19[id],season=(t-1)*Math.PI/6
+ const wave=Math.sin(z.i*12.37+t*2.37)*43758.545
+ const dry=wave-Math.floor(wave)<(.05+.32*(1-z.water/100))*(1-.5*Math.cos(season))
+ const loss=dry?iround(20+.4*(100-z.water)):0
+ const water=(.18-.04*Math.cos(season))*(1-loss/100)
+ const sun=1-.25*Math.cos(season)+.33*Math.sin(id*3+t*1.87)
+ const wind=1+.2*Math.cos(season)+.45*Math.cos(id+t*2.71)
+ const mix=z.solar/(z.solar+z.wind)
+ return {water,loss,renew:.13*(sun*mix+wind*(1-mix)),sun:iround(sun*100),wind:iround(wind*100)}
+}
+function demand22(c,n,t){
+ const v=c.sites[n]
+ return stopped22(v,t)?0:Math.ceil(level7(c,n)*2*rate22(v)/100)
+}
+function generate15(s,id,c,use,live=false,t=g.turn){
+ const u=c.net,site=c.sites.原子力発電所,w=weather22(id,t)
+ u.burn=[];u.short=[]
+ if(live&&site){
+  if(site.restart22===t)notify8(s,R[id].label+'の原子力発電所が復旧しました。')
+  if(demand22(c,plants22[1],t)&&s.market.stock[7]>0&&Math.random()*100<risk22(c,t)){
+   site.restart22=t+3
+   site.hp=Math.max(30,site.hp-15)
+   notify8(s,R[id].label+'の原子力発電所で事故。健全度−15、3か月停止。'+monthLabel(t+3)+'に復旧予定。')
   }
-  u.burn=[];u.short=[]
-  const gas=burn(u.fuel,thermal),atom=burn(7,nuclear)
-  const renewable=l('再エネ発電所')*factor19(id,'再エネ発電所')*(.13+.06*Math.sin((g.turn+id)*.52)),water=l('水力発電所')*factor19(id,'水力発電所')*(.18+.04*Math.cos(g.turn*.52))
-  // 保有済みの地域電源と新設電源を分離。燃料不足時は新設分のみ出力を抑制。
-  const base=Math.max(.55,.57+(c.attr[4]-c.urban.shift[4])*.013)
-  u.gen=iround((1+.05*techLv(s.id,1))*p*(base+gas*.30+atom*.50+water+renewable)*(1-u.damage/100))
-  u.raw=c.need;u.saved=iround(u.raw*u.cut*.1)
-  c.need=Math.max(1,iround(u.raw*(1.04-u.rate*.04))-u.saved)
+ }
+ const burn=(k,n)=>{
+  const requested=demand22(c,n,t)
+  if(!requested)return 0
+  const got=use(k,requested)
+  if(got<requested)u.short.push(goods7[k]+' '+(requested-got)+'t')
+  u.burn.push(goods7[k]+' '+got+'t')
+  return level7(c,n)*rate22(c.sites[n])/100*got/requested
+ }
+ const base=Math.max(.55,.57+(c.attr[4]-c.urban.shift[4])*.013)
+ const scale=(1+.05*techLv(s.id,1))*c.pop/1000*(1-u.damage/100)
+ const shares=[base,.30*burn(u.fuel,plants22[0]),.50*burn(7,plants22[1]),w.water*level7(c,plants22[2])*factor19(id,plants22[2]),w.renew*level7(c,plants22[3])*factor19(id,plants22[3]),0]
+ // 累積値を丸め、内訳と合計を一致させる。
+ let total=0
+ u.mix22=shares.map(x=>{const before=iround(total);total+=scale*x;return iround(total)-before})
+ u.gen=iround(total)
+ u.raw=c.need;u.saved=iround(u.raw*u.cut*.1)
+ c.need=Math.max(1,iround(u.raw*(1.04-u.rate*.04))-u.saved)
+}
+function compare22(id,f,b){
+ const j=plants22.indexOf(f.name)
+ if(j<0)return ''
+ const t=g.turn,w=weather22(id,t)
+ const msg=[goods7[b.net.fuel]+' '+demand22(b,f.name,t)+' t／月','ウラン '+demand22(b,f.name,t)+' t／月 ・ 事故率 '+risk22(b,t).toFixed(3)+'%／月',w.loss?'渇水 −'+w.loss+'%':'通常水量','日照指数 '+w.sun+' ・ 風力指数 '+w.wind][j]
+ return '<small>'+labels22[j+1]+'単独の試算 '+fmt(b.net.mix22[j+1])+' MW ／ '+msg+'</small>'
+}
+function panel22(id,c,s,menu){
+ const u=c.net,t=g.turn,w=weather22(id,t),v=c.sites.原子力発電所
+ let h=''
+ if(u.mix22){
+  h+='<section class="b15"><b>電源別の内訳　'+fmt(u.gen)+' MW</b>'
+  u.mix22.forEach((x,j)=>{
+   if(x||j>0&&c.sites[plants22[j-1]])h+='<div class="geo19"><span>'+labels22[j]+'</span><i><em style="width:'+100*x/Math.max(1,u.gen)+'%"></em></i><b>'+fmt(x)+'</b></div>'
+  })
+  h+='<small>送電・蓄電前。域外受電は発電と分けて表示します。</small></section>'
+ }
+ const next=weather22(id,t+1)
+ h+='<section class="b15"><b>発電条件　'+monthLabel(t)+'</b><p>水力　'+(w.loss?'渇水 −'+w.loss+'%':'通常水量')+' ／ 翌月 '+(next.loss?'渇水 −'+next.loss+'%':'通常水量')+'<br>再エネ　日照 '+w.sun+' ・ 風力 '+w.wind+'</p><small>指数100が平年並み。天候と事故率はゲーム内の設定です。</small></section>'
+ for(const [j,n] of plants22.slice(0,2).entries()){
+  const site=c.sites[n]
+  if(!site)continue
+  const k=j?7:u.fuel,need=demand22(c,n,t+1)
+  const all=sumOf(s.land,i=>{const a=city8(i);return j||a.net.fuel===k?demand22(a,n,t+1):0})
+  const stock=s.reserves[goods7[k]]??s.market.stock[k]??0
+  h+='<section class="b15"><b>'+n+'　Lv.'+site.lv+' ／ 健全度 '+site.hp+'%</b><p>'+goods7[k]+'　翌月必要量 '+need+' t<br>国内在庫 '+fmt(stock)+' t ／ 国内発電用 '+all+' t</p>'
+  if(stock<all)h+='<small class="warn15">国内で '+(all-stock)+' t 不足の見込み</small>'
+  h+='<small>翌月からの出力設定 ・ 変更は5 pt</small>'+menu(5+j,[[0,'停止'],[50,'50%'],[100,'100%']],rate22(site))
+  if(j){
+   if(stopped22(v,t))h+='<p class="warn15">事故停止中　'+monthLabel(v.restart22)+'に復旧</p>'
+   h+='<p>翌月の事故率 '+risk22(c,t+1).toFixed(3)+'%（稼働時）</p><small>老朽化と被災で上昇。事故で健全度が15低下し、3か月停止します。</small>'
+   h+=v.exam22>t?'<p>'+monthLabel(v.exam22)+'まで点検効果あり</p>':choice('安全点検　›','資金2・5 pt ／ 翌月から12か月、事故率を通常の25%に低減','control8('+id+',7,1)')
+  }
+  h+='</section>'
+ }
+ return h
 }
 function dispatch8(s,use){
  const {graph,edges}=graph8(s)
  s.need=s.power=0
  for(const id of s.land){
   const c=city8(id),u=c.net,l=n=>level7(c,n)
-  generate15(s,id,c,use)
-  if(id===s.capital&&s.net.incoming){u.gen+=s.net.incoming;s.net.incoming=0}
+  generate15(s,id,c,use,true)
+  if(id===s.capital&&s.net.incoming){u.mix22[5]=s.net.incoming;u.gen+=s.net.incoming;s.net.incoming=0}
   u.flow=0;u.battery=0
   const cap=storage21(c);u.charge=Math.min(u.charge,cap)
   const discharge=Math.min(u.charge,Math.max(0,c.need-u.gen))
@@ -1452,6 +1525,16 @@ function control8(id,kind,v,k=0,turn=0){
  if(kind===0&&rates8[v]&&u.rate!==v){label='電気料金を'+rates8[v]+'に変更';apply=()=>u.rate=v}
  if(kind===1&&cuts8[v]&&u.cut!==v){label='計画停電 '+cuts8[v];apply=()=>u.cut=v}
  if(kind===2&&fuels8.includes(v)&&u.fuel!==v){label='火力燃料を'+goods7[v]+'に変更';apply=()=>u.fuel=v}
+ if((kind===5||kind===6)&&[0,50,100].includes(v)){
+  const n=plants22[kind-5],site=c.sites[n]
+  if(!site||rate22(site)===v)return
+  label=n+'の出力を翌月から'+v+'%に変更'
+  apply=()=>site.rate22=v
+ }
+ if(kind===7&&v===1&&c.sites.原子力発電所&&!(c.sites.原子力発電所.exam22>g.turn)){
+  label='原子力発電所の安全点検 ／ 翌月から12か月、事故率を通常の25%に低減'
+  price=2;apply=()=>c.sites.原子力発電所.exam22=g.turn+12
+ }
  if(kind===3&&u.damage){
   label='災害復旧・次の月末から通常稼働';price=Math.ceil(u.damage/15);apply=()=>u.damage=0
  }
@@ -1497,13 +1580,14 @@ function page8(id=homeCity(),tab=0,to=0,k=9){
  const menu=(kind,arr,current)=>'<div class="fields">'+arr.map(([v,n])=>'<button '+(current===v?'class="gold" disabled':'')+' onclick="control8('+[id,kind,v].join(',')+')">'+n+'</button>').join('')+'</div>'
  if(u.damage)h+=choice('災害復旧　能力 −'+u.damage+'%','資金 '+Math.ceil(u.damage/15)+' ／ 自然復旧は毎月5ポイント','control8('+id+',3,0)')
  if(tab===0){
-  h+=ledger(u.gen==null?'初期の電力需給 ／ MW':'電力実績 ／ MW',[['発電 ／ 需要',fmt(u.gen??c.power)+' ／ '+fmt(c.need)],['融通（＋受電／−送電）',u.flow||0],['蓄電容量',storage21(c)],['蓄電残量 ／ 放電（−充電）',(u.charge||0)+' ／ '+(u.battery||0)],['供給 ／ 不足',fmt(c.power)+' ／ '+fmt(u.black??Math.max(0,c.need-c.power))],['計画停電で削減',u.saved||0],['燃料消費',u.burn?.join('・')||'なし'],['燃料不足',u.short?.join('・')||'なし']])
+  h+=ledger(u.gen==null?'初期の電力需給 ／ MW':'電力実績 ／ MW',[['発電・受電 ／ 需要',fmt(u.gen??c.power)+' ／ '+fmt(c.need)],['融通（＋受電／−送電）',u.flow||0],['蓄電容量',storage21(c)],['蓄電残量 ／ 放電（−充電）',(u.charge||0)+' ／ '+(u.battery||0)],['供給 ／ 不足',fmt(c.power)+' ／ '+fmt(u.black??Math.max(0,c.need-c.power))],['計画停電で削減',u.saved||0],['燃料消費',u.burn?.join('・')||'なし'],['燃料不足',u.short?.join('・')||'なし']])
+  h+=panel22(id,c,s,menu)
   if(u.black){
    const near=A[id].filter(j=>g.o[j]===g.me&&city8(j).power>city8(j).need).sort((a,b)=>(city8(b).power-city8(b).need)-(city8(a).power-city8(a).need))[0]
    if(near)h+=choice('余力のある隣接都市　'+R[near].label+' ›','余力 '+fmt(city8(near).power-city8(near).need)+' MW ／ 接続を確認','page8('+id+',1,'+near+')')
   }
   h+='<b>電気料金</b>'+menu(0,rates8.map((n,i)=>[i,n]),u.rate)+'<p class="sub">割安は需要＋4%・満足度上昇。割高は需要−4%・満足度低下。企業の操業費にも反映します。</p><b>計画停電</b>'+menu(1,cuts8.map((n,i)=>[i,n]),u.cut)+'<p class="sub">指定割合の需要を抑えます。継続中は満足度が下がります。</p><b>火力の使用燃料</b>'+menu(2,fuels8.map(j=>[j,goods7[j]]),u.fuel)
-  h+='<p class="sub">火力と原子力は原則毎月Lv.あたり2tを消費。原子力はウラン、水力・再エネは季節変動。従来の地域電源は燃料不要です。</p>'
+  h+='<p class="sub">火力と原子力は全出力で原則Lv.ごとに毎月2t消費。燃料不足時は確保できた分だけ発電。地域電源は燃料不要です。</p>'
   h+='<div class="pair"><button onclick="urbanPage('+id+',0,6)">発電方式・建設</button><button onclick="urbanPage('+id+',0,7)">送電網・蓄電</button></div>'+choice('燃料を確保　›',goods7[u.fuel]+' '+s.market.stock[u.fuel]+'t ／ ウラン '+s.market.stock[7]+'t','industry7('+id+',2,'+u.fuel+')')+choice('改修・廃止　›','施設別の健全度と維持費','urbanPage('+id+',1)')
   for(const j of s.land)if(j!==id&&(city8(j).net.damage||city8(j).net.black))h+=choice(R[j].label+'　›','不足 '+(city8(j).net.black||0)+' MW ／ 被害 '+city8(j).net.damage+'%','page8('+j+')')
  }else if(tab===1){
@@ -1749,7 +1833,8 @@ function alertsData16(){
   if(g.o[id]!==g.me)continue
   const c=city8(id),v=c.gov,r=unrest10(c),u=c.net
   if(occupied10(id)&&(r>0||v.rebels))out[0].push({id,score:v.rebels*100+r,detail:'反乱率 '+num16(r)+'% ／ 未解決 '+v.rebels+'回 ・ 安定度 '+c.stable+'%'+(v.rebels?' ／ 再反乱で離脱の恐れ':'')+(v.auto?' ・ 委任中':''),go:'military10(2,'+id+')'})
-  if(u.black>0||u.cut)out[1].push({id,score:u.black||0,detail:(u.black?'不足 '+fmt(u.black)+' MW':'')+(u.cut?' 計画停電 '+u.cut*10+'%':'')+(u.short?.length?' ／ 燃料不足 '+u.short.join('・'):'')+(u.damage?' ／ 被災 −'+u.damage+'%':''),go:'page8('+id+')'})
+  const trip=stopped22(c.sites.原子力発電所,g.turn)
+  if(u.black>0||u.cut||trip||u.short?.length)out[1].push({id,score:u.black||0,summary:trip?'事故停止':u.cut?'計画停電':'燃料不足',detail:(trip?'原子力事故停止・'+monthLabel(c.sites.原子力発電所.restart22)+'復旧予定　':'')+(u.black?'不足 '+fmt(u.black)+' MW':'')+(u.cut?' 計画停電 '+u.cut*10+'%':'')+(u.short?.length?' ／ 燃料不足 '+u.short.join('・'):'')+(u.damage?' ／ 被災 −'+u.damage+'%':''),go:'page8('+id+')'})
  }
  const plans=activeJobs().length?forecast():[]
  activeJobs().forEach((d,j)=>{
@@ -1767,11 +1852,11 @@ function alerts16(k=-1){
  if(k<0)k=Math.max(0,rows.findIndex(v=>v.length))
  const top=j=>{
   const a=rows[j][0]
-  return !a?'なし':j===3?a.title+' 残り'+a.left+'か月':R[a.id].label+' ・ '+(j===0?num16(unrest10(city8(a.id)))+'%':j===1?(a.score?fmt(a.score)+' MW':'計画停電'):a.score===3?'停止中':a.score===2?'延期':'不足見込み')
+  return !a?'なし':j===3?a.title+' 残り'+a.left+'か月':R[a.id].label+' ・ '+(j===0?num16(unrest10(city8(a.id)))+'%':j===1?(a.score?fmt(a.score)+' MW':a.summary):a.score===3?'停止中':a.score===2?'延期':'不足見込み')
  }
  let h='<div class="triage14 alerts16">'+names.map((n,j)=>'<button aria-pressed="'+(k===j)+'" onclick="alerts16('+j+')"><span>'+n+'<small>'+top(j)+'</small></span><b>'+rows[j].length+'</b></button>').join('')+'</div>'
  h+='<div class="pair"><button onclick="gov16()">占領地を一括統治</button><button onclick="renew16()">条約を一括更新</button></div>'
- h+='<small class="note15">'+['現在の月間反乱率と未解決の反乱。委任・対策により月末に変動します。','供給不足と計画停電。都市名から電力対策へ。','一時停止・前回の延期・次回の不足見込み。対象の工程を先頭に表示します。','残り3か月以内。制裁や共同事業は含みません。'][k]+'</small>'
+ h+='<small class="note15">'+['現在の月間反乱率と未解決の反乱。委任・対策により月末に変動します。','供給不足・計画停電・燃料不足・原子力事故。都市名から電力対策へ。','一時停止・前回の延期・次回の不足見込み。対象の工程を先頭に表示します。','残り3か月以内。制裁や共同事業は含みません。'][k]+'</small>'
  h+=rows[k].map(x=>choice((x.title||regionName(x.id))+'　›',x.detail,x.go)+(k<2?moodPanel16(x.id):'')).join('')||'<p>該当する警告はありません。</p>'
  lastAlert16=k;show('警告一覧',h)
 }
@@ -3560,7 +3645,7 @@ function rank15(n,mode=0){
  h+='<small class="note15">S 不足・重点課題に対応 ／ A 効果あり ／ B 供給に余裕 ／ C 注意点あり・効果小。評価内は課題の有無、改善量の順。資金 '+g.cash+' ・ 行政力 '+available()+' pt</small>'
  const first=rows.find(x=>x.d)
  if(tips21(f.name))h+='<p>'+tips21(f.name)+'</p>'
- if(f.cat===6)h+='<p>仮設電源を使用。停電中も施工できます。資金・人員・資材・物流は必要です。</p>'
+ if(f.cat===6)h+='<p>'+advice22[plants22.indexOf(f.name)]+' 仮設電源を使用。停電中も施工できます。資金・人員・資材・物流は必要です。</p>'
  if(first)h+='<p>総額 '+first.d.b+' ・ 着手金 '+first.d.paid+' ・ '+first.d.pt+' pt ／ 標準'+duration18(first.d)+'か月'+(mode===2?'':' ・ 年間維持費 ＋'+f.fee)+'</p>'
  h+='<small class="note15">今月と同じ人口・季節・技術での試算。発電量は送電・蓄電前で、各候補が現在の国内燃料を優先使用した場合。完成時の実績は変動します。</small>'
  for(const x of rows){
@@ -3570,6 +3655,7 @@ function rank15(n,mode=0){
   const now=food?c.crop-c.eaten:homes?c.urban.homes-c.pop:c.power-c.need
   h+='<section class="b15"><div class="row"><b><span class="grade15">'+grade+'</span>'+regionName(id)+'</b><small>現在の'+(food?'食料':homes?'住宅':'電力')+(now<0?'不足 ':now?'余剰 ':'均衡 ')+fmt(Math.abs(now))+(food?' t':homes?' 人':' MW')+'</small></div><p>'+why+'</p>'+note19(id,f.name)+space20(id,f.name,mode)
   if(a.need!==b.need)h+='<small>電力需要 '+fmt(a.need)+' → '+fmt(b.need)+' MW</small>'
+  if(f.cat===6)h+=compare22(id,f,b)
   if(f.cat===6&&b.net.burn.length)h+='<small>試算時の燃料消費　'+b.net.burn.join('・')+'</small>'
   if(risk.length||lock.length)h+='<small class="warn15">'+[...lock,...risk].join(' ／ ')+'</small>'
   const series=z=>food?[z.crop,z.eaten]:homes?[z.urban.homes,z.pop]:[z.net.gen,z.need]
