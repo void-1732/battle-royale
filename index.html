@@ -172,9 +172,19 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .b15 .grade15{display:inline-block;padding:2px 9px;background:#204e56;color:#9ef0d9;border-radius:7px;margin-right:7px}
 .b15 p{margin:7px 0;font-size:13px}
 .b15 summary{cursor:pointer;min-height:40px;padding:10px 0;color:#9de3e1;font-size:13px}.b15 .b15{background:#0b2032;padding:8px}.b15 .b15 strong{font-size:13px}
+#alarm16{position:absolute;right:10px;top:10px;min-height:44px;background:#132b40;color:#fff;border:1px solid #638096;box-shadow:0 2px 6px #04121e30;padding:5px 12px;font-size:14px}
+#alarm16.live16{background:#612e26;color:#ffebc4;border-color:#ffb489}
+.sea:has(#place:not([hidden])) #alarm16{visibility:hidden}
+#body .alerts16 button[aria-pressed=true]{border-color:#8ee9d4;background:#144354}
+#body .alerts16 button{min-height:48px}
+.renew16{display:flex;align-items:center;gap:10px;padding:12px 4px;border-bottom:1px solid #36526b}
+.renew16 input{width:21px;height:21px;flex:none;accent-color:#7ae6d9}
+.renew16 small{display:block;color:#c7d9e5}
+#sum16{position:sticky;bottom:0;background:#0e2033;padding:9px 0 1px}
+@media(max-height:510px){#alarm16{right:62px;top:5px;min-height:36px}}
 </style>
 <main><header><h1>◈ 列島争覇</h1><div id="info"></div><button class="gear15" aria-label="設定" onclick="settings()"><svg class="ico14" viewBox="0 0 24 24"><path d="M10 2h4l.7 2.7 2 .9 2.5-1.2 2 3.5-2 2 .1 3.6 2 2-2 3.5-2.6-1.1-2 1L14 22h-4l-.7-3-2-1-2.6 1.1-2-3.5 2-2v-3.5l-2-2 2-3.5 2.6 1 2-.9z M16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0"/></svg></button></header>
-<div class=sea><svg id=map aria-label="日本地図"></svg><div id="pin" hidden></div><aside id="place" hidden role="dialog" aria-labelledby="cityTitle" aria-live="polite"><button type="button" aria-label="都市情報を閉じる" onclick="hidePlace()">×</button><div id="placeBody"></div></aside><div class=stamp id=stamp></div><div class=tools><button onclick="zoom(1.6)">＋</button><button onclick="zoom(.625)">−</button><button onclick="resetView()" aria-label=全体表示>全国</button><button onclick="if(t||g)focusPref(t?R[t].pref:g.me);else zoom(3)">県内</button></div></div>
+<div class=sea><svg id=map aria-label="日本地図"></svg><div id="pin" hidden></div><aside id="place" hidden role="dialog" aria-labelledby="cityTitle" aria-live="polite"><button type="button" aria-label="都市情報を閉じる" onclick="hidePlace()">×</button><div id="placeBody"></div></aside><button hidden id="alarm16" onclick="alerts16()">警告</button><div class=stamp id=stamp></div><div class=tools><button onclick="zoom(1.6)">＋</button><button onclick="zoom(.625)">−</button><button onclick="resetView()" aria-label=全体表示>全国</button><button onclick="if(t||g)focusPref(t?R[t].pref:g.me);else zoom(3)">県内</button></div></div>
 <div id="panel"></div>
 <nav aria-label="メインメニュー">
 <button onclick="historyLog()"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12,6 12,12 16,14"/></svg>タイムライン</button>
@@ -1304,7 +1314,148 @@ function cargo9(i,k,exp,q){
  stock9(q.from,k,-q.qty);stock9(q.to,k,q.qty)
  const p=peer9(i);p.used=(p.at===g.turn?p.used:0)+q.qty/lot9(k);p.at=g.turn
 }
-function proposal9(d){
+// 月次計算と画面表示で同じ要因を使う。直接の増減は目標への寄与とは別に記録。
+function mood16(id,c,s,black){
+ const v=c.gov
+ const parts=[
+ ['生活環境・住宅',c.urban.mood],['戦争疲れ',-Math.floor(s.army.fatigue/5)],
+ ['戦争被害',-Math.floor(v.damage/4)],['占領地税率',occupied10(id)?-(v.tax-10)*.5:0],
+ ['電気料金',-3*(c.net.rate-1)],['計画停電',-c.net.cut*3],
+ ['税負担・財政政策',-(s.id===g.me?taxPressure():((s.ai.tax||14)-14)*.5)],
+ ['失業',-c.unemployment*2],['国内の電力不足',black?-7:0],['国内の食料不足',s.shortage>0?-7:0],
+ ['この都市の電力不足',c.power<c.need?-3:0],['統治の不安定さ',-(100-c.stable)*.22]]
+ const target=limits(parts.reduce((n,r)=>n+r[1],80))
+ return {target,parts:parts.filter(r=>r[1]),before:c.happy,turn:g.turn}
+}
+function adjust16(c,n,label){
+ const old=c.happy
+ c.happy=limits(old+n)
+ if(c.owner===g.me&&old!==c.happy)c.changes16=[[g.turn,label,c.happy-old],...(c.changes16||[])].slice(0,6)
+}
+const num16=n=>Number(n.toFixed(2)),signed16=n=>(n>0?'+':'')+num16(n)
+function moodPanel16(id,open=false){
+ const c=own6(id)
+ if(!c)return ''
+ const s=ownState(),last=c.mood16?.turn===g.turn?c.mood16:null
+ const m=last||mood16(id,c,s,s.net.black>0)
+ const items=m.parts.slice().sort((a,b)=>a[1]-b[1]),worst=items.find(x=>x[1]<0)
+ const changes=(c.changes16||[]).filter(r=>r[0]>=g.turn-1)
+ return '<details class="b15" '+(open?'open':'')+'><summary>満足度 '+c.happy+'% ・ '+(worst?worst[0]+' '+signed16(worst[1]):'内訳を見る')+'</summary>'+
+ ledger((last?'直近の月次計算':'現在の試算')+' ／ 目標への影響',[['基準',80],...items.map(([k,v])=>[k,signed16(v)]),['目標（1〜100）',num16(m.target)+'%'],...(last?[['月次調整',m.before+' → '+m.after+'%']]:[])])+
+ '<small>目標へ毎月最大1ポイント変動。復興や災害などによる直接の増減は別計算です。</small>'+
+ (changes.length?ledger('直近の直接変動',changes.map(([at,k,v])=>[monthLabel(at)+' '+k,signed16(v)])):'')+
+ '<div class="pair"><button onclick="urbanPage('+id+',2)">生活政策</button><button onclick="page8('+id+')">電力対策</button></div></details>'
+}
+function treaties16(){
+ const f=ext9(),rows=[]
+ const add=(i,a,end,legacy)=>{
+  const left=end-g.turn
+  if(left<1||left>3||!valid9(i))return
+  const key=i+'-'+a,r=proposal9({i,a},true)
+  const why=r.why||(f.sent[key]?'今月交渉済み':f.cases.some(x=>x.i===i&&x.a===a)?'決裁待ち':'')
+  rows.push({i,a,key,end,left,legacy,why,odds:r.odds,term:r.dur,title:nameOf(i)+'・'+(legacy?'不可侵期間':acts9[a])})
+ }
+ for(const [i,p] of Object.entries(f.peers))for(const [a,v] of Object.entries(p.pacts)){
+  if([3,4,5,6,7,8,9,10,23,24,26,29].includes(+a))add(+i,+a,v.end,false)
+ }
+ for(const [i,end] of Object.entries(g.until||{}))if(!pact9(+i,5))add(+i,5,end,true)
+ return rows.sort((a,b)=>a.left-b.left||a.i-b.i)
+}
+let renewDraft16=null
+function renew16(key=''){
+ if(!ready('条約更新'))return
+ const rows=treaties16()
+ let limit=Math.floor(available()/15)
+ renewDraft16={turn:g.turn,selected:rows.filter(r=>!r.why&&(!key||r.key===key)&&limit-- > 0).map(r=>r.key)}
+ renewList16()
+}
+function renewList16(){
+ const rows=treaties16(),p=renewDraft16
+ let h='<p>満了まで3か月以内。成立した条約は現在の満了日から延長します。交渉に5 pt、成立時は自動決裁に追加10 pt。拒否時は信頼−2、現行の期限は維持します。</p>'
+ h+='<div class="pair"><button onclick="renew16()">期限順に選択</button><button onclick="renew16(&quot;none&quot;)">選択解除</button></div>'
+ h+=rows.map(r=>'<label class="renew16"><input type="checkbox" '+(r.why?'disabled':p.selected.includes(r.key)?'checked':'')+' onchange="toggle16(&quot;'+r.key+'&quot;,this.checked)"><span>'+r.title+' ／ 残り'+r.left+'か月<small>'+(r.why||'受諾率 '+r.odds+'% ・ 延長 '+r.term+'か月'+(r.a===24?' ・ 毎月資金1の支援継続':''))+'</small></span></label>').join('')||'<p>更新時期の条約はありません。</p>'
+ show('条約の一括更新',h+'<div id="sum16"></div>');sum16()
+}
+function toggle16(key,on){
+ const p=renewDraft16
+ p.selected=p.selected.filter(x=>x!==key)
+ if(on)p.selected.push(key)
+ sum16()
+}
+function sum16(){
+ const p=renewDraft16,n=p.selected.length
+ p.confirm=null
+ $('sum16').innerHTML='<button class="overview" '+(!n||n*15>available()?'disabled':'')+' onclick="apply16()">選択 '+n+'件 ・ 確認へ　›<small>最大 '+n*15+' pt ／ 残り '+available()+' pt</small></button>'
+}
+function apply16(confirm=false){
+ const p=renewDraft16
+ if(!g||finish()||!p||p.turn!==g.turn)return
+ const rows=treaties16().filter(r=>!r.why&&p.selected.includes(r.key))
+ if(!rows.length||rows.length!==p.selected.length||available()<15*rows.length)return renew16()
+ const sig=JSON.stringify([rows,available()])
+ if(!confirm||p.confirm!==sig){
+  p.confirm=sig
+  show('条約更新の確認',ledger('成立時の延長期間',rows.map(r=>[r.title,'＋'+r.term+'か月 ／ '+r.odds+'%']))+'<p>交渉と成立分の決裁をまとめて実行します。行政力 '+5*rows.length+'〜'+15*rows.length+' pt。拒否された相手とは今月再交渉できません。</p><div class="pair"><button onclick="renewList16()">選び直す</button><button class="gold" onclick="apply16(true)">交渉・決裁する</button></div>')
+  return
+ }
+ renewDraft16=null
+ let used=0,ok=0
+ const result=[]
+ for(const r of rows){
+  ext9().sent[r.key]=true
+  const yes=roll(r.odds)
+  used+=yes?15:5
+  if(yes){
+   ok++
+   if(r.legacy)g.until[r.i]+=r.term
+   else peer9(r.i).pacts[r.a].end+=r.term
+   sync9(r.i)
+  }else trust9(r.i,-2)
+  const msg=r.title+(yes?' 更新成立 ／ 残り'+(r.left+r.term)+'か月':' 更新拒否 ／ 信頼−2')
+  result.push(msg);record9(msg)
+ }
+ book(-1,'条約更新 '+ok+'／'+rows.length+'件成立',0,used)
+ show('条約更新の結果','<p>行政力 −'+used+' pt</p>'+result.map(x=>'<p>'+x+'</p>').join('')+choice('警告一覧へ','残りの案件を確認','alerts16()'))
+}
+function alertsData16(){
+ const out=[[],[],[],[]]
+ for(const id of ownState().land){
+  if(g.o[id]!==g.me)continue
+  const c=city8(id),v=c.gov,r=unrest10(c),u=c.net
+  if(occupied10(id)&&(r>0||v.rebels))out[0].push({id,score:v.rebels*100+r,detail:'反乱率 '+num16(r)+'% ／ 未解決 '+v.rebels+'回 ・ 安定度 '+c.stable+'%'+(v.rebels?' ／ 再反乱で離脱の恐れ':'')+(v.auto?' ・ 委任中':''),go:'military10(2,'+id+')'})
+  if(u.black>0||u.cut)out[1].push({id,score:u.black||0,detail:(u.black?'不足 '+fmt(u.black)+' MW':'')+(u.cut?' 計画停電 '+u.cut*10+'%':'')+(u.short?.length?' ／ 燃料不足 '+u.short.join('・'):'')+(u.damage?' ／ 被災 −'+u.damage+'%':''),go:'page8('+id+')'})
+ }
+ const plans=activeJobs().length?forecast():[]
+ activeJobs().forEach((d,j)=>{
+  if(g.o[d.city]!==g.me)return
+  const issues=plans[j].issues
+  if(d.paused||d.reason||issues.length)out[2].push({id:d.city,score:d.paused?3:d.reason?2:1,detail:d.title+' ／ '+(d.paused?'一時停止中':(d.reason?'前回延期：'+d.reason+' ／ ':'')+(issues.length?'次回 '+issues.join('・')+'不足見込み':'再開可能')),go:'jobsPage('+j+')'})
+ })
+ for(const a of out)a.sort((a,b)=>b.score-a.score)
+ out[3]=treaties16().map(r=>({left:r.left,title:r.title,detail:'残り '+r.left+'か月 ／ '+(r.why||'更新受諾率 '+r.odds+'%'),go:r.why?'foreignHome9('+r.i+',3)':'renew16(&quot;'+r.key+'&quot;)'}))
+ return out
+}
+function alerts16(k=-1){
+ if(!ready('警告一覧'))return
+ const rows=alertsData16(),names=['反乱の恐れ','停電','工事・政策','条約満了']
+ if(k<0)k=Math.max(0,rows.findIndex(v=>v.length))
+ const top=j=>{
+  const a=rows[j][0]
+  return !a?'なし':j===3?a.title+' 残り'+a.left+'か月':R[a.id].label+' ・ '+(j===0?num16(unrest10(city8(a.id)))+'%':j===1?(a.score?fmt(a.score)+' MW':'計画停電'):a.score===3?'停止中':a.score===2?'延期':'不足見込み')
+ }
+ let h='<div class="triage14 alerts16">'+names.map((n,j)=>'<button aria-pressed="'+(k===j)+'" onclick="alerts16('+j+')"><span>'+n+'<small>'+top(j)+'</small></span><b>'+rows[j].length+'</b></button>').join('')+'</div>'
+ h+='<div class="pair"><button onclick="gov16()">占領地を一括統治</button><button onclick="renew16()">条約を一括更新</button></div>'
+ h+='<small class="note15">'+['現在の月間反乱率と未解決の反乱。委任・対策により月末に変動します。','供給不足と計画停電。都市名から電力対策へ。','一時停止・前回の延期・次回の不足見込み。対象の工程を先頭に表示します。','残り3か月以内。制裁や共同事業は含みません。'][k]+'</small>'
+ h+=rows[k].map(x=>choice((x.title||regionName(x.id))+'　›',x.detail,x.go)+(k<2?moodPanel16(x.id):'')).join('')||'<p>該当する警告はありません。</p>'
+ lastAlert16=k;show('警告一覧',h)
+}
+function gov16(){
+ if(!ready('占領地統治'))return
+ if(!ownState().land.some(occupied10))return show('占領地統治','<p>現在、占領地はありません。</p>'+choice('警告一覧へ','他の警告を確認','alerts16()'))
+ batch13(8,6,5)
+}
+
+function proposal9(d,renew=false){
  const {i,a,k=0,x=0,y=0,third=0,sell=false,n=1}=d
  if(!valid9(i)||!Number.isInteger(a)||!acts9[a]||!goods7[k]||![1,2,3].includes(n))return {why:'対象が無効です'}
  const p=peer9(i),s=ownState(),o=state9(i),active=war(i),dur=terms9[a]||0
@@ -1315,14 +1466,14 @@ function proposal9(d){
  if(ext9().moves.some(x=>x.i===i))why='領土変更の履行待ちです'
  if(a===0&&p.ties===1)why='国交樹立済み'
  if(a===1&&p.ties===-1)why='断絶済み'
- if(pact9(i,a))why='発効中。条約一覧から破棄できます'
+ if(!renew&&pact9(i,a))why='発効中。条約一覧から破棄できます'
  if(a===2&&(active||peace(i)))why=active?'交戦中':'先に不可侵・同盟などを終了してください'
- if([3,4,29].includes(a)&&!active&&!(a===4&&(pact9(i,3)||pact9(i,29))))why='交戦時に利用できます'
+ if(!renew&&[3,4,29].includes(a)&&!active&&!(a===4&&(pact9(i,3)||pact9(i,29))))why='交戦時に利用できます'
  if(active&&![1,3,4,14,19,20,21,22,29,30].includes(a))why='先に停戦が必要です'
  if([6,7,8,9,10,26,31].includes(a)&&p.ties!==1)why='国交樹立が必要です'
  if([6,7,8,9,10,26,31].includes(a)&&lab11().sanctions[i]>g.turn)why='相手国からの制裁中です'
  if([6,7,8,9,10,26,31].includes(a)&&pact9(i,19))why='先に制裁を解除してください'
- if([23,24].includes(a)&&(pact9(i,23)||pact9(i,24)))why='従属・保護関係が存在します'
+ if(!renew&&[23,24].includes(a)&&(pact9(i,23)||pact9(i,24)))why='従属・保護関係が存在します'
  if(a===28&&!pact9(i,23)&&!pact9(i,24))why='属国・保護国のみ対象です'
  if(a===27&&!pact9(i,26))why='国家連合の結成が必要です'
  if([14,22,23,25].includes(a))odds=limits(iround(deal(i)+(pact9(i,21)?12:0)-(a===25||a===23?20:0)),5,90)
@@ -1350,7 +1501,7 @@ function proposal9(d){
   }
  }
  if(a===17&&(g.s[g.me]<6||g.s[i]>95))why='戦力の移転余地がありません'
- if([29,30].includes(a)){
+ if(!renew&&[29,30].includes(a)){
   if(!valid9(third)||third===i||war(third))why='交戦していない第三国を選択してください'
   detail+=' ／ '+(P[third]?nameOf(third):'未選択')
  }
@@ -1496,7 +1647,7 @@ function foreignHome9(i,tab=0,group=0){
  if(tab===1)h+=tradePanel9(i)
  if(tab===2)h+=intelPanel9(i)
  if(tab===3){
-  h+='<h3>知事決裁待ち</h3>'+caseList9()+'<h3>発効中の条約・措置</h3>'
+  h+=choice('条約の一括更新','残り3か月以内の条約を選ぶ','renew16()')+'<h3>知事決裁待ち</h3>'+caseList9()+'<h3>発効中の条約・措置</h3>'
   let rows=''
   for(const [j,b] of Object.entries(f.peers))for(const [a,t] of Object.entries(b.pacts)){
    rows+=choice(nameOf(+j)+' ／ '+acts9[a]+(+a===20?'・'+goods7[t.k]:''),'残り '+(t.end-g.turn)+'か月 ／ 破棄・解除 ›','manage9('+j+',0,'+a+')')
@@ -1678,7 +1829,7 @@ function operation10(list,ally=0){
 function damage10(id,win){
  const c=city8(id),v=c.gov
  v.damage=Math.min(70,v.damage+(win?24:10))
- c.happy=limits(c.happy-(win?8:3))
+ adjust16(c,-(win?8:3),'戦闘')
  c.companies=Math.max(c.biz.firms.length,iround(c.companies*(win ? .94 : .98)))
  for(const site of Object.values(c.sites))site.hp=Math.max(30,site.hp-(win?8:3))
 }
@@ -1835,7 +1986,7 @@ function order10(id,j,k,turn=0){
  }else if(k===9){
   price=2;label='復興予算 ／ 被害−20・安定度＋10・満足度＋6'
   if(!v.damage&&c.stable>=90)why='復興不要です'
-  run=()=>{v.damage=Math.max(0,v.damage-20);c.stable=limits(c.stable+10);c.happy=limits(c.happy+6)}
+  run=()=>{v.damage=Math.max(0,v.damage-20);c.stable=limits(c.stable+10);adjust16(c,6,'復興支援')}
  }else if(k===10){
   price=1;label='治安対策 ／ 反乱回数を解消・安定度＋12'
   run=()=>{v.rebels=0;c.stable=limits(c.stable+12)}
@@ -1897,7 +2048,7 @@ function military10(tab=0,id=homeCity(),j=0,first=0){
   for(const i of ids.filter(i=>count(i)&&war(i)))h+=choice(nameOf(i)+'に停戦を提案','交戦 '+a.months+'か月 ／ 知事決裁で確定','draft9('+i+',3)')
  }else{
   const occ=occupied10(id)
-  h+=ledger(occ?'占領 '+(g.turn-v.since)+'か月 ／ 旧 '+nameOf(R[id].pref):v.joined?'正式編入済み':'自国領',[['統治安定度 ／ 満足度',c.stable+'% ／ '+c.happy+'%'],['戦争被害',v.damage+'%'],['防衛期間',Math.max(0,v.guard-g.turn+1)+'か月'],...(occ?[['反乱の月間確率',Math.ceil(unrest10(c))+'%'],['未解決の反乱',v.rebels+' 回'],['行政負担',(v.autonomy?2:4)+' pt'],['税率 ／ 統治',v.tax+'% ／ '+(v.auto?'AI委任':'手動')]]:[])])
+  h+=choice('占領地の一括統治','治安・自治権・復興・税率・委任','gov16()')+moodPanel16(id)+ledger(occ?'占領 '+(g.turn-v.since)+'か月 ／ 旧 '+nameOf(R[id].pref):v.joined?'正式編入済み':'自国領',[['統治安定度 ／ 満足度',c.stable+'% ／ '+c.happy+'%'],['戦争被害',v.damage+'%'],['防衛期間',Math.max(0,v.guard-g.turn+1)+'か月'],...(occ?[['反乱の月間確率',Math.ceil(unrest10(c))+'%'],['未解決の反乱',v.rebels+' 回'],['行政負担',(v.autonomy?2:4)+' pt'],['税率 ／ 統治',v.tax+'% ／ '+(v.auto?'AI委任':'手動')]]:[])])
   h+='<div class="fields">'+(v.guard>=g.turn?button(21,'部隊撤収'):button(8,'防衛'))+button(9,'復興')+button(10,'治安対策')+'</div>'
   if(occ){
    h+='<h3>占領地税率</h3><div class="fields">'+button(14,'0%')+button(15,'10%')+button(16,'20%')+'</div><p class="sub">税率を下げると安定しやすくなります。未解決の反乱が2回になると離脱の恐れがあります。安定度60以上で反乱回数を解消。統治6か月・安定度70以上で正式編入できます。</p><div class="deskgrid">'+button(11,v.autonomy?'自治解除':'自治権付与')+button(12,'正式編入')+button(13,v.auto?'委任解除':'AI統治委任')+button(20,'領土から撤退')+button(17,'旧国家へ返還')+button(18,'独立を承認')+button(19,'属国として解放')+'</div>'
@@ -2045,7 +2196,7 @@ function hit11(id,s){
  const c=city8(id),u=c.net,v=c.safe
  u.damage=55-shield11(id,s.id,g.turn)
  if(v.stock)v.stock--
- c.happy=limits(c.happy-Math.ceil(u.damage/8))
+ adjust16(c,-Math.ceil(u.damage/8),'災害')
  for(const site of Object.values(c.sites))site.hp=Math.max(30,site.hp-Math.ceil(u.damage/6))
  if(s.id===g.me)openCase11(0,id)
 }
@@ -2077,7 +2228,7 @@ function openCase11(k,id,peer=0,events){
 function impact11(d,mode,b=1){
  const {k,id,peer}=d,c=city8(id),s=ownState(),f=lab11(),v=c.gov
  const a=mode===0,h=mode===1,late=mode===3,n=a?b*2+2:h?4:late?-4:1
- const mood=x=>c.happy=limits(c.happy+x),support=x=>s.support=limits(s.support+x)
+ const mood=x=>adjust16(c,x,incidents11[k][0]),support=x=>s.support=limits(s.support+x)
  const pop=x=>{const change=Math.max(-Math.floor((c.pop-c.old-c.young)*.01),x);c.pop+=change;s.pop+=change}
  const boost=(j,x)=>c.boost[j]=limits(c.boost[j]+x,-15,25)
  const food=x=>stock9(s,0,Math.max(-s.market.stock[0],Math.min(x,Math.max(0,s.eaten*12-s.food))))
@@ -2408,7 +2559,7 @@ function initWorld(){
 }
 function updateCity(id,c,step,month){
  const moved=c.owner!==g.o[id]
- if(moved){if(c.net){c.net.cut=0;c.net.rate=1}if(c.biz){c.biz.plan=0;for(const f of c.biz.firms){if(f.debt)g.world.states[c.owner].market.bank.loss+=f.debt;f.owned=0;f.state=false;f.debt=f.due=0;f.mode=1}}c.welfare=[];c.owner=g.o[id];c.stable=c.owner===R[id].pref?80:40}
+ if(moved){delete c.changes16;delete c.mood16;if(c.net){c.net.cut=0;c.net.rate=1}if(c.biz){c.biz.plan=0;for(const f of c.biz.firms){if(f.debt)g.world.states[c.owner].market.bank.loss+=f.debt;f.owned=0;f.state=false;f.debt=f.due=0;f.mode=1}}c.welfare=[];c.owner=g.o[id];c.stable=c.owner===R[id].pref?80:40}
  const u=develop6(id,c,step),[eco,farm,infra,tech,grid]=c.attr
  if(step){
   c.births=iround((c.pop-c.old-c.young)*(.00065+c.happy*.000006)*u.birth)
@@ -2470,8 +2621,9 @@ function refreshWorld(step,before=0,cost=0){
   for(const id of land){
    const c=cities[id]
    if(step){
-    const target=limits(80+c.urban.mood-Math.floor(s.army.fatigue/5)-Math.floor(c.gov.damage/4)-(occupied10(id)?(c.gov.tax-10)*.5:0)-3*(c.net.rate-1)-c.net.cut*3-(i===g.me?taxPressure():((s.ai.tax||14)-14)*.5)-c.unemployment*2-stress*7-(c.power<c.need?3:0)-(100-c.stable)*.22)
+    const m16=mood16(id,c,s,deficit),target=m16.target
     c.happy=limits(c.happy+Math.sign(target-c.happy))
+    if(i===g.me)c.mood16={...m16,after:c.happy}
     const shifts=[c.biz.tilt+iround((c.happy-60)/6)-stress,iround((c.crop/c.eaten-1)*7),iround((c.stable-90)/8),Math.min(6,Math.floor(g.turn/12)),iround((c.power/c.need-1)*8),iround((g.s[i]-50)/6)]
     if(i===g.me){
      const f=treasury()
@@ -2520,7 +2672,7 @@ function statBook(id=0){
  const focus=c||s
  let html=head+'<div class="stathero"><small>'+(c?R[id].label:'総人口')+'</small><strong>'+fmt(focus.pop)+' 人</strong><span>満足度 '+focus.happy+'%</span></div>'
  if(c){
-  html+=link10(id,2)+urbanLink(id)+industryLink7(id)+netLink8(id)+ledger('人口と雇用',[['年少人口',fmt(c.young)+' 人'],['生産年齢人口',fmt(c.pop-c.young-c.old)+' 人'],['高齢人口',fmt(c.old)+' 人'],['前月の出生・死亡',fmt(c.births)+' ／ '+fmt(c.deaths)+' 人'],['雇用者数',fmt(c.employed)+' 人'],['失業率',c.unemployment+'%'],['統治安定度',c.stable+'%']])
+  html+=moodPanel16(id,true)+link10(id,2)+urbanLink(id)+industryLink7(id)+netLink8(id)+ledger('人口と雇用',[['年少人口',fmt(c.young)+' 人'],['生産年齢人口',fmt(c.pop-c.young-c.old)+' 人'],['高齢人口',fmt(c.old)+' 人'],['前月の出生・死亡',fmt(c.births)+' ／ '+fmt(c.deaths)+' 人'],['雇用者数',fmt(c.employed)+' 人'],['失業率',c.unemployment+'%'],['統治安定度',c.stable+'%']])
   html+=supply(c)+ledger('産業と施設',[['主要産業',c.sector],['企業数',fmt(c.companies)+' 社'],['埋蔵資源',c.mineral+' '+fmt(c.ore)+' t'],['既存施設',c.assets.join('・')],['建設中',c.building.join('・')||'なし'],['その他の実施政策',c.works.map(d=>d.title+'（'+(d.paused?'一時停止':monthLabel(d.due))+'）').join('、')||'なし']])
  }else{
   html+=ledger('国家概要',[['首都',R[s.capital].label],['領土',s.land.length+' 都市'],['前月の出生・死亡',fmt(s.births)+' ／ '+fmt(s.deaths)+' 人'],['支持率',s.support+'%'],['残り行政力',available()+' / '+s.admin+' pt'],['雇用者数',fmt(s.employed)+' 人'],['失業率',(100*s.jobless/(s.employed+s.jobless)).toFixed(1)+'%']])
@@ -2599,7 +2751,7 @@ function monthEndButton(){
  return '<button class="overview endMonth" onclick="waitMonth()">翌月へ ›<small>'+monthLabel(g.turn+1)+' に進む</small></button>'
 }
 function waitMonth(){
- deskView('翌月へ',adminBar()+manage13()+alerts11(true)+finWarning()+jobSummary()+'<p>今月の決裁を締め切り、他国の行動・税収・行政費・返済・政策の進捗をまとめて処理します。残りのポイントは繰り越せません。</p><button class="gold" onclick="act(9)">翌月に進む</button>'+dispatches())
+ deskView('翌月へ',adminBar()+choice('警告一覧　›','反乱・停電・工事・条約を確認','alerts16()')+manage13()+alerts11(true)+finWarning()+jobSummary()+'<p>今月の決裁を締め切り、他国の行動・税収・行政費・返済・政策の進捗をまとめて処理します。残りのポイントは繰り越せません。</p><button class="gold" onclick="act(9)">翌月に進む</button>'+dispatches())
 }
 function quickChoice(k,title,description,action,off=false){
  const why=blocked(k)
@@ -2777,6 +2929,12 @@ function render(){
  draw()
  $('count14').textContent=g&&!finish()?(inbox().length+lab11().cases.length+ext9().cases.length||''):''
  const m=g?.me,over=finish()
+ const badge=$('alarm16')
+ badge.hidden=!g||!!over
+ if(!badge.hidden){
+  const n=sumOf(alertsData16(),x=>x.length)
+  badge.textContent='警告　'+n;badge.classList.toggle('live16',n>0)
+ }
  $('stamp').innerHTML=g?'<strong><em>'+nameOf(m)+'</em></strong>残り '+alive().length+' 勢力':'<small>JAPAN / 47</small><strong>出発地を選択</strong>'
  $('info').innerHTML=g?'<b>第'+(g.turn-Number(over))+'ターン</b> 領土 '+count(m)+'　戦力 '+power(m)+'　資金 '+g.cash:'<b>47都道府県</b>　285領土'
  if(!g){
@@ -2818,7 +2976,7 @@ function diplomacy(i,x){
  const front=x?'<select aria-label="進攻先" onchange="diplomacy('+i+',+this.value)">'+near.map(r=>'<option value="'+r+'" '+(x===r?'selected':'')+'>'+regionName(r)+'　進攻 '+fight10(g.me,r)+'%</option>').join('')+'</select>':'<p class="sub">隣接領土がないため進攻できません。</p>'
  show('外交','<small>交渉相手　／　資金 '+g.cash+'</small>'+nations(i,'diplomacy(+this.value)')+
  '<div class="deskgrid">'+['外交交渉','国家間貿易','諜報・防諜','条約・案件 '+ext9().cases.length].map((label,n)=>'<button onclick="foreignHome9('+i+','+n+')">'+label+'</button>').join('')+'</div>'+
- choice('外交方針を決裁する','交易・'+(war(i)?'停戦':'不可侵協定')+'・支援について3案から決定','council(true,'+i+')')+choice('都市別作戦　›','複数都市・海上進攻・共同参戦','military10(1,homeCity(),0,'+(x||0)+')')+front+
+ choice('条約の一括更新　›','満了まで3か月以内の条約を確認','renew16()')+choice('外交方針を決裁する','交易・'+(war(i)?'停戦':'不可侵協定')+'・支援について3案から決定','council(true,'+i+')')+choice('都市別作戦　›','複数都市・海上進攻・共同参戦','military10(1,homeCity(),0,'+(x||0)+')')+front+
  (x?choice(war(i)?'進攻する':'宣戦布告して進攻',peace(i)?'不可侵協定中です':R[x].label+'へ進攻　成功率 '+fight10(g.me,x)+'%','confirmMove(0,'+x+')',!!peace(i)||g.cash<2||!!ext9().moves.length)+choice('平和的併合','全'+count(i)+'領土を月末に編入 ／ 承認時に資金6','draft9('+i+',25)',!!ext9().moves.length):'')+
  '<small>交渉結果は知事決裁で承認します。進攻すると今月が終了します。交戦中の相手は自国を狙いやすくなります。</small>')
 }
@@ -2898,7 +3056,7 @@ function tabs14(active){
 }
 function search14(q){
  const words=q.trim().split(/\s+/)
- const rows=pages14().flat().concat([['国家統計','statBook()','chart','自国全体'],['突発案件','science11(2)','bolt','災害・危機'],['外交案件','foreignHome9('+partner()+',3)','talk','条約・提案'],['決裁待ち','pending(false)','file','提案・重要案件'],['隣接領土','fronts()','guard','進攻先']])
+ const rows=pages14().flat().concat([['警告一覧','alerts16()','bolt','停電・反乱・工事停止・条約'],['条約の一括更新','renew16()','talk','期限'],['占領地の一括統治','gov16()','state','治安対策・自治権'],['国家統計','statBook()','chart','自国全体'],['突発案件','science11(2)','bolt','災害・危機'],['外交案件','foreignHome9('+partner()+',3)','talk','条約・提案'],['決裁待ち','pending(false)','file','提案・重要案件'],['隣接領土','fronts()','guard','進攻先']])
  policies.forEach(([name,title],i)=>rows.push([name,'draft('+i+',0)','file',title]))
  const matches=rows.filter(([title,action,icon,sub],i)=>words.every(w=>(title+sub).includes(w))&&rows.findIndex(r=>r[1]===action)===i)
  $('home14').hidden=!!q.trim()
@@ -2931,6 +3089,7 @@ function council(foreign=false,i){
 let parent14='',city14=0
 function return14(){
  if(!$('modal').open||!g||finish())return backDesk
+ if(parent14==='警告一覧')return '<button onclick="alerts16(lastAlert16)">‹ 警告一覧</button>'
  if(parent14==='建設')return '<button onclick="back15()">‹ 建設</button>'
  if(parent14==='国家政策')return '<button onclick="nation13()">‹ 国家政策</button>'
  if(parent14==='都市政策'&&own6(city14))return '<button onclick="cities13('+city14+')">‹ 都市政策</button>'
@@ -3090,7 +3249,9 @@ function build15(tab=0,id=0,keep=false){
  if(tab===1||tab===2)$('find15').value=query15
 }
 
+let lastAlert16=0
 function frame14(title){
+ if(title==='警告一覧'){parent14=title;$('rail14').innerHTML=$('foot14').innerHTML='';return}
  if(title==='建設'&&g&&!finish()){
   parent14='建設'
   $('rail14').innerHTML='<div class="tabs14 buildtabs">'+tabs15.map((x,i)=>'<button aria-pressed="'+(tab15===i)+'" onclick="build15('+i+')">'+x+'</button>').join('')+'</div>'
@@ -3121,7 +3282,7 @@ const orders13=[
  ['施設の改修',[[-1,'各都市で最も老朽化した施設'],...sites6.map((f,j)=>[j,f.name])],'各都市で1件まで。民間施設・工事中・健全度100%の施設は除外。'],
  ['企業誘致',products7.map(j=>[j,goods7[j]]),'同じ商品を生産中、または企業が3社ある都市は除外。'],
  ['生活政策',programs6.flatMap(([t],j)=>[[2*j,t+'を開始'],[2*j+1,t+'を停止']]),'開始すると1都市につき毎月資金1。停止するまで続きます。'],
- ['復興・占領地統治',list13(['復興支援','統治をAIに委任','委任を解除','占領地税率 0%','占領地税率 10%','占領地税率 20%']),'復興以外は占領地のみ。税率指定で委任解除。委任中は復興に各都市で月最大1を使います。']
+ ['復興・占領地統治',list13(['復興支援','統治をAIに委任','委任を解除','占領地税率 0%','占領地税率 10%','占領地税率 20%','治安対策','自治権を付与','自治権を解除']),'復興以外は占領地のみ。税率指定で委任解除。治安対策は資金1で反乱を解消し安定度＋12。自治権付与で税収半減・行政負担軽減。委任中は復興に各都市で月最大1を使います。']
 ]
 const label13=p=>orders13[p.k][0]+' ／ '+orders13[p.k][1].find(x=>x[0]===p.v)[1]
 function item13(p,id){
@@ -3153,10 +3314,12 @@ function item13(p,id){
   if(Number(c.welfare.includes(j))!==stop)return
   apply=()=>{if(stop)c.welfare=c.welfare.filter(x=>x!==j);else c.welfare.push(j);develop6(id,c,false)}
  }else if(k===8){
-  if(v===0&&(a.damage||c.stable<90)){price=2;apply=()=>{a.damage=Math.max(0,a.damage-20);c.stable=limits(c.stable+10);c.happy=limits(c.happy+6)}}
+  if(v===0&&(a.damage||c.stable<90)){price=2;apply=()=>{a.damage=Math.max(0,a.damage-20);c.stable=limits(c.stable+10);adjust16(c,6,'復興支援')}}
   if(v&&occupied10(id)){
+   if(v===6&&(a.rebels||c.stable<100)){price=1;apply=()=>{a.rebels=0;c.stable=limits(c.stable+12)}}
+   if((v===7||v===8)&&!!a.autonomy!==(v===7))apply=()=>a.autonomy=v===7
    if(v<=2&&a.auto!==(v===1))apply=()=>a.auto=v===1
-   if(v>=3&&(a.auto||a.tax!==(v-3)*10))apply=()=>{a.auto=false;a.tax=(v-3)*10}
+   if(v>=3&&v<=5&&(a.auto||a.tax!==(v-3)*10))apply=()=>{a.auto=false;a.tax=(v-3)*10}
   }
  }
  if(apply)return {id,price,full:full??price,pt,food,site,apply}
@@ -3223,9 +3386,9 @@ function cancel13(start){
  if(g.batch13?.start!==start)return
  delete g.batch13;saveGame();council()
 }
-function batch13(k=0,v=1){
+function batch13(k=0,v=1,filter=0){
  if(!ready('一括指示'))return
- draft13={turn:g.turn,k,v,scope:0,area:0,filter:0,priority:0,omit:[],cap:99999,total:99999,months:1}
+ draft13={turn:g.turn,k,v,scope:0,area:0,filter,priority:filter===5?4:0,omit:[],cap:99999,total:99999,months:1}
  edit13()
 }
 function change13(key,v){
@@ -3241,7 +3404,7 @@ function edit13(){
  review13=null
  const p=draft13,k=p.k,land=ownState().land
  const menu=(key,label,arr)=>picker(label,'multi13'+key,arr,p[key],"change13('"+key+"',+this.value)")
- let h=manage13()+menu('k','指示の種類',list13(orders13.map(x=>x[0])))+menu('v','実施内容',orders13[k][1])+'<p class="sub">'+orders13[k][2]+'</p>'
+ let h='<div class="pair"><button onclick="renew16()">条約の更新</button><button onclick="gov16()">占領地統治</button></div>'+manage13()+menu('k','指示の種類',list13(orders13.map(x=>x[0])))+menu('v','実施内容',orders13[k][1])+'<p class="sub">'+orders13[k][2]+'</p>'
  h+=menu('scope','対象範囲',list13(['自国全域','都道府県別','地方別']))
  if(p.scope){
   const pref=p.scope===1
@@ -3529,11 +3692,11 @@ function jobSummary(){
  const q=forecast(),risk=q.filter((r,n)=>!activeJobs()[n].paused&&r.issues.length).length
  return '<p class="sub">稼働中 '+services().length+'件 ・ 月末維持費 '+due+' ・ 工程支払予定 '+q.reduce((v,r,n)=>v+(activeJobs()[n].paused?0:r.bill),0)+'</p>'+(risk?'<p class="warning">現時点で '+risk+' 件に不足の見込み。実施中から対策を選べます。</p>':'')
 }
-function jobsPage(){
+function jobsPage(focus=-1){
  const q=forecast()
  const stock=g.world.states[g.me].reserves
- let h=jobSummary()+ledger('国内の工事用資材',materials.map(k=>[k,fmt(stock[k]||0)+' t']))+'<small>上から順に着工。予測は現在の資金と備蓄に基づきます。資材は建設資材・鉄鉱石・銅・レアメタルの順で消費します。</small>'
- h+=activeJobs().map((d,n)=>{
+ let h=jobSummary()+ledger('国内の工事用資材',materials.map(k=>[k,fmt(stock[k]||0)+' t']))+'<small>'+(focus>=0?'選択した案件を先頭に表示中。着工順は変わりません。':'上から順に着工。')+'予測は現在の資金と備蓄に基づきます。資材は建設資材・鉄鉱石・銅・レアメタルの順で消費します。</small>'
+ h+=activeJobs().map((d,n)=>({d,n})).sort((a,b)=>Number(b.n===focus)-Number(a.n===focus)).map(({d,n})=>{
   const {issues,bill,need}=q[n]
   const capacityNow=siteCapacity(g.world.cities[d.city])
   const state=d.paused?'一時停止中':issues.length?issues.join('・')+'不足の見込み':d.aid?'外部調達済み':'進行可能'
