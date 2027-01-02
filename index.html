@@ -211,8 +211,21 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .meter26 em{background:#5bd1be}.meter26+.meter26 em{background:#f4c573}
 #body .order26{display:grid;grid-template-columns:1fr 1fr;position:sticky;bottom:0;background:#0c1e32;padding:8px 0;box-shadow:0 -5px 12px #08142366;z-index:2}
 #body .order26 small{grid-column:1/-1;font-size:12px;color:#cee0f2}
+#info.stats32{flex:1;min-width:0;height:100%;display:grid;grid-template-columns:clamp(62px,19vw,98px) repeat(3,minmax(0,1fr));gap:0;touch-action:pan-y;user-select:none}
+#info.stats32 button{height:100%;min-width:0;padding:0;display:grid;align-content:center;justify-items:center;gap:2px;white-space:nowrap;background:transparent;border:0;border-radius:0;font-size:clamp(12px,3.6vw,16px);line-height:1.15;color:#f1f6ff}
+#info.stats32 button:first-child{background:#142d47;color:#ffda85;border-radius:8px;height:92%;align-self:center}
+#info.stats32 button+button{border-right:1px solid #24384c}
+#info.stats32 button:active{background:#28425f}
+#info.stats32 small{font-size:clamp(10px,2.85vw,12px);color:#b0c6da;font-weight:500}
+#info.stats32 .up32{color:#7be5b6}
+#info.stats32 .down32{color:#ffab98}
+.tabs32{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.tabs32 button{padding:10px 0;font-size:14px}
+@media(max-width:640px){header h1.play32{display:none}}
+@media(max-width:365px){#info.stats32 button{font-size:11px}#info.stats32 small{font-size:9px}}
+@media(max-height:510px){#info.stats32 button{font-size:12px;gap:0}#info.stats32 small{font-size:10px}}
 </style>
-<main><header><h1>◈ 列島争覇</h1><div id="info"></div><button class="gear15" aria-label="設定" onclick="settings()"><svg class="ico14" viewBox="0 0 24 24"><path d="M10 2h4l.7 2.7 2 .9 2.5-1.2 2 3.5-2 2 .1 3.6 2 2-2 3.5-2.6-1.1-2 1L14 22h-4l-.7-3-2-1-2.6 1.1-2-3.5 2-2v-3.5l-2-2 2-3.5 2.6 1 2-.9z M16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0"/></svg></button></header>
+<main><header><h1 id="brand32">◈ 列島争覇</h1><div id="info"></div><button class="gear15" aria-label="設定" onclick="settings()"><svg class="ico14" viewBox="0 0 24 24"><path d="M10 2h4l.7 2.7 2 .9 2.5-1.2 2 3.5-2 2 .1 3.6 2 2-2 3.5-2.6-1.1-2 1L14 22h-4l-.7-3-2-1-2.6 1.1-2-3.5 2-2v-3.5l-2-2 2-3.5 2.6 1 2-.9z M16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0"/></svg></button></header>
 <div class=sea><svg id=map aria-label="日本地図"></svg><div id="pin" hidden></div><aside id="place" hidden role="dialog" aria-labelledby="cityTitle" aria-live="polite"><button type="button" aria-label="都市情報を閉じる" onclick="hidePlace()">×</button><div id="placeBody"></div></aside><button hidden id="alarm16" onclick="alerts16()">警告</button><div class=stamp id=stamp></div><div class=tools><button onclick="zoom(1.6)">＋</button><button onclick="zoom(.625)">−</button><button onclick="resetView()" aria-label=全体表示>全国</button><button onclick="if(t||g)focusPref(t?R[t].pref:g.me);else zoom(3)">県内</button></div></div>
 <div id="panel"></div>
 <nav aria-label="メインメニュー">
@@ -3748,7 +3761,7 @@ function statBook(id=0){
   html+=link19(id)+waterLink23(id)+moodPanel16(id,true)+link10(id,2)+urbanLink(id)+industryLink7(id)+netLink8(id)+ledger('人口と雇用',[['年少人口',fmt(c.young)+' 人'],['生産年齢人口',fmt(c.pop-c.young-c.old)+' 人'],['高齢人口',fmt(c.old)+' 人'],['前月の出生・死亡',fmt(c.births)+' ／ '+fmt(c.deaths)+' 人'],['雇用者数',fmt(c.employed)+' 人'],['失業率',c.unemployment+'%'],['統治安定度',c.stable+'%']])
   html+=supply(c)+ledger('産業と施設',[['主要産業',c.sector],['企業数',fmt(c.companies)+' 社'],['埋蔵資源',c.mineral+' '+fmt(c.ore)+' t'],['既存施設',c.assets.join('・')],['建設中',c.building.join('・')||'なし'],['その他の実施政策',c.works.map(d=>d.title+'（'+(d.paused?'一時停止':monthLabel(d.due))+'）').join('、')||'なし']])
  }else{
-  html+=ledger('国家概要',[['首都',R[s.capital].label],['領土',s.land.length+' 都市'],['前月の出生・死亡',fmt(s.births)+' ／ '+fmt(s.deaths)+' 人'],['支持率',s.support+'%'],['残り行政力',available()+' / '+s.admin+' pt'],['雇用者数',fmt(s.employed)+' 人'],['失業率',(100*s.jobless/(s.employed+s.jobless)).toFixed(1)+'%']])
+  html+=ledger('国家概要',[['推計GDP（年換算）',gdp32(s)],['首都',R[s.capital].label],['領土',s.land.length+' 都市'],['前月の出生・死亡',fmt(s.births)+' ／ '+fmt(s.deaths)+' 人'],['支持率',s.support+'%'],['残り行政力',available()+' / '+s.admin+' pt'],['雇用者数',fmt(s.employed)+' 人'],['失業率',(100*s.jobless/(s.employed+s.jobless)).toFixed(1)+'%']])
   html+=ledger('財政　／　資金単位',[['保有資金',fmt(s.cash)],['前月総入金（調達含む）',fmt(s.income)],['前月総支出',fmt(s.outgo)],['前月収支',fmt(s.income-s.outgo)],['通常収支の見込み',s.revenue],['国債残高',sumOf(treasury().loans.filter(d=>d.kind==='bond'),d=>d.amount)],['他国からの借入',sumOf(treasury().loans.filter(d=>d.kind==='borrow'),d=>d.amount)],['信用格付け',s.grade],['政策金利',s.rate+'%'],['通貨指数',s.currency],['物価上昇率',s.prices.toFixed(1)+'%']])
   html+=supply(s)+ledger('国内備蓄',[['食料',fmt(s.food)+' t'],['食料不足',fmt(s.shortage)+' t'],...Object.entries(s.reserves).map(([k,v])=>[k,fmt(v)+' t'])])
   const ties=Object.entries(s.relations)
@@ -3776,7 +3789,7 @@ function openOffice(){
  const state=g.world.states[g.me]
  if(!state.land.length)return
  if(g.officeMonth?.turn!==g.turn){
-  g.officeMonth={turn:g.turn,...capacity(state),opening:g.cash,extra:0,used:0,out:0,items:[]}
+  g.officeMonth={turn:g.turn,...capacity(state),pop32:state.pop,opening:g.cash,extra:0,used:0,out:0,items:[]}
  }
  const a=g.officeMonth
  state.admin=a.base+10*a.extra
@@ -3998,6 +4011,7 @@ if(k>=2&&k<=8){
  council()
  return
 }
+g.prevPop32=a.pop32??ownState().pop
 resume13(events)
 month28()
 events.push(...a.items.map(x=>x.msg+'（資金−'+x.cost+' ／ '+x.pt+' pt）'))
@@ -4028,6 +4042,71 @@ const report=g.world.states[m]
 if(report.land.length)events.push(monthLabel(g.turn-1)+'の国内集計　人口 '+fmt(report.pop)+'人・収支 '+(report.income-report.outgo)+'・満足度 '+report.happy+'%'+(report.shortage?'・食料不足':'')+(report.net.black?'・電力不足':''))
 if(!border(m).includes(t))t=0;saveGame();render()
 }
+const pages32=['概況','経済','内政','需給'],store32='retto47_indicators_v1'
+let page32=0
+try{const n=Number(localStorage.getItem(store32));if(Number.isInteger(n)&&pages32[n])page32=n}catch{}
+function gdp32(s){
+ const yen=sumOf(s.land,id=>{
+  const c=city8(id)
+  return c.employed*8500000*(.5+.007*c.attr[0]+.003*c.attr[3])
+ })
+ return yen>=1e12?+((yen/1e12).toFixed(2))+'兆円':fmt(Math.round(yen/1e8))+'億円'
+}
+function indicators32(){
+ const s=ownState(),balance=g.turn>1?s.income-s.outgo:null
+ const growth=g.prevPop32>0?100*(s.pop-g.prevPop32)/g.prevPop32:null
+ const ratio=(a,b)=>b>0?Math.round(100*a/b)+'%':'—'
+ const compact=n=>Math.abs(n)>=100000?+(n/10000).toFixed(1)+'万':String(n)
+ const delta=(n,pct=false)=>{
+  if(n===null)return '—'
+  const v=Math.abs(n)
+  return (n>0?'＋':n<0?'−':'±')+(pct?(v&&v<.01?'＜0.01':+v.toFixed(v<1?2:1))+'%':compact(v))
+ }
+ const pop=s.pop>=10000?+(s.pop/10000).toFixed(1)+'万人':s.pop+'人'
+ return [
+  [['領土',count(g.me)],['戦力',compact(power(g.me))],['資金',compact(g.cash),delta(balance),balance,fmt(g.cash)]],
+  [['人口',pop,delta(growth,true),growth,fmt(s.pop)+'人'],['推計GDP',gdp32(s)],['失業率',(100*s.jobless/Math.max(1,s.employed+s.jobless)).toFixed(1)+'%']],
+  [['行政力',available()+'/'+s.admin],['支持率',s.support+'%'],['戦争疲労',army10().fatigue+'%']],
+  [['電力',ratio(s.power,s.need)],['食料',ratio(s.crop,s.eaten)],['停電都市',s.land.filter(id=>city8(id).net.black>0).length+'市']]
+ ]
+}
+function switch32(i){
+ page32=(i+pages32.length)%pages32.length
+ try{localStorage.setItem(store32,String(page32))}catch{}
+ drawInfo32()
+}
+function drawInfo32(){
+ const box=$('info'),m=g?.me,over=finish(),playing=!!g&&!over
+ $('brand32').classList.toggle('play32',playing)
+ box.classList.toggle('stats32',playing)
+ if(!playing){
+  box.ontouchstart=box.ontouchend=null
+  $('info').innerHTML=g?'<b>第'+(g.turn-Number(over))+'ターン</b> 領土 '+count(m)+'　戦力 '+power(m)+'　資金 '+g.cash:'<b>47都道府県</b>　285領土'
+  return
+ }
+ let origin
+ box.ontouchstart=e=>{origin=e.touches.length===1?e.touches[0]:null}
+ box.ontouchend=e=>{
+  if(!origin||e.touches.length)return
+  const end=e.changedTouches[0],dx=end.clientX-origin.clientX
+  if(Math.abs(dx)>36&&Math.abs(dx)>Math.abs(end.clientY-origin.clientY)){
+   if(e.cancelable)e.preventDefault()
+   switch32(page32+(dx<0?1:-1))
+  }
+ }
+ box.innerHTML='<button aria-label="第'+g.turn+'ターン、'+pages32[page32]+'。次の表示に切り替え" onclick="switch32(page32+1)"><small>第'+g.turn+'ターン</small>'+pages32[page32]+' ›</button>'+
+ indicators32()[page32].map(([label,value,diff,n])=>'<button onclick="overview32()" title="国家指標を一覧表示"><small>'+label+(diff?' <span class="'+(n>0?'up32':n<0?'down32':'')+'">'+diff+'</span>':'')+'</small>'+value+'</button>').join('')
+}
+function overview32(){
+ if(!g||finish())return
+ const tabs=pages32.map((name,i)=>'<button class="'+(i===page32?'gold':'')+'" onclick="switch32('+i+');$(\'modal\').close()">'+name+'</button>').join('')
+ const rows=indicators32().map((group,i)=>ledger(pages32[i],group.map(([label,value,diff,n,full])=>[label,(full??value)+(diff?'（'+diff+'）':'')]))).join('')
+ show('国家指標','<p class="sub">'+monthLabel()+'　ホーム上部に表示する項目を選択</p><div class="tabs32">'+tabs+'</div>'+rows+
+ '<p class="sub">資金の括弧内は調達を含む前月収支、人口は領土の増減を含む前月比です。比較データがない場合は「—」を表示します。行政力は今月の残り／総量です。</p>'+
+ '<p class="sub">電力は供給÷需要、食料は国内生産÷消費です。自国の供給が足りても送電状況で停電することがあります。</p>'+
+ '<p class="sub">推計GDPは各都市の雇用者数 × 年間850万円 ×（0.5 ＋ 経済力 × 0.007 ＋ 技術力 × 0.003）の合計です。ゲーム内の参考値で、税収には影響しません。</p><button onclick="statBook()">詳しい統計を見る</button>')
+}
+
 function render(){
  draw()
  $('count14').textContent=g&&!finish()?(inbox().length+lab11().cases.length+ext9().cases.length||''):''
@@ -4039,7 +4118,7 @@ function render(){
   badge.textContent='警告　'+n;badge.classList.toggle('live16',n>0)
  }
  $('stamp').innerHTML=g?'<strong><em>'+nameOf(m)+'</em></strong>残り '+alive().length+' 勢力':'<small>JAPAN / 47</small><strong>出発地を選択</strong>'
- $('info').innerHTML=g?'<b>第'+(g.turn-Number(over))+'ターン</b> 領土 '+count(m)+'　戦力 '+power(m)+'　資金 '+g.cash:'<b>47都道府県</b>　285領土'
+ drawInfo32()
  if(!g){
  $('panel').innerHTML='<select aria-label="都道府県を選択" onchange="select(+this.value)"><option value="0">出発する都道府県</option>'+ids.map(i=>'<option value="'+P[i].regions[0]+'" '+(t&&R[t].pref===i?'selected':'')+'>'+nameOf(i)+'　'+P[i].regions.length+'領土</option>').join('')+'</select><button class="gold" onclick="start()" '+(!t?'disabled':'')+'>この県で始める</button>';return
  }
