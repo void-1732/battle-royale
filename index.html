@@ -528,6 +528,45 @@ function scale25(s){
  const economy=sumOf(s.land,id=>{const c=city8(id);return (c.taxBase25??limits(c.attr[0]-(c.urban?.shift[0]||0)))*c.pop})/Math.max(1,s.pop)
  return Math.sqrt(s.land.length/6)*limits(.75+economy/200,.7,1.3)
 }
+// 領土補正は基本行政費だけに適用。端数は100万分の1単位で、月次精算時だけ更新する。
+const brackets30=[[10,100],[30,105],[60,115],[100,130],[200,150],[285,175]]
+const scale30=1000000
+function administration30(s,reform=s.id===g.me?treasury().reform:0){
+ const player=s.id===g.me,f=player?treasury():s.ai
+ // 月末の領土移管直後は集計済みの州一覧がまだ前月の状態。
+ const land=player?regions.filter(id=>g.o[id]===s.id):s.land
+ const n=land.length,index=brackets30.findIndex(([end])=>n<=end)
+ const rate=brackets30[index][1],base=n?2+Math.floor(n/(player?12:8)):0
+ let levels=0,local=0,halls=0
+ for(const id of land){
+  const c=city8(id)
+  if(c.sites?.行政庁舎){halls++;levels+=level7(c,'行政庁舎')}
+  if(c.gov?.autonomy&&occupied10(id))local++
+ }
+ const buildings=Math.min(30,6*levels/Math.max(1,n))
+ const digital=(player&&reform===1?15:0)+techLv(s.id,12)*10/3
+ const autonomy=20*local/Math.max(1,n)
+ const relief=buildings+digital+autonomy
+ const factor=1+(rate-100)*(100-relief)/10000
+ const extra=player?f.admin-Number(reform===3)-Number(f.cuts>0):0
+ const exact=Math.max(0,base*factor+extra),saving=base*(rate/100-factor)
+ const carry=f.adminCarry30||0,total=Math.round(exact*scale30)+carry
+ return {n,index,rate,base,halls,local,buildings,digital,autonomy,relief,factor,extra,exact,saving,carry,bill:Math.floor(total/scale30),next:total%scale30}
+}
+function adminPanel30(a){
+ const pct=n=>n.toFixed(1)+'%',m=n=>(n/100).toFixed(2)+'倍'
+ const next=brackets30[a.index+1]
+ const rows=brackets30.map(([end,r],i)=>[(i===a.index?'現在　':'')+(i?brackets30[i-1][0]+1:1)+'〜'+end+'領土',m(r)])
+ return '<section class="b15"><div class="row"><b>領土と行政費　'+a.n+'領土</b><strong>'+m(a.rate)+' → '+a.factor.toFixed(3)+'倍</strong></div>'+
+ '<p>今月の行政費 '+a.bill+' ／ 軽減額は月平均 '+a.saving.toFixed(3)+'</p><small>'+(next?'次の区分は'+(brackets30[a.index][0]+1)+'領土から '+m(next[1]):'最大の領土区分です')+'</small>'+
+ '<details><summary>行政費の内訳と軽減策</summary>'+ledger('月額の計算',[
+ ['基本行政費',a.base],['領土補正による増額','＋'+(a.base*(a.rate-100)/100).toFixed(2)],['増額分の軽減',pct(a.relief)],['追加予算・監査・再建',a.extra],['軽減後の月額',a.exact.toFixed(3)],['前月の端数',(a.carry/scale30).toFixed(3)],['今月の請求',a.bill],['翌月に繰越',(a.next/scale30).toFixed(3)]])+
+ '<small>月末の領土数で精算し、1未満の端数は翌月に繰り越します。維持費・生活政策費、追加の行政予算には倍率をかけません。</small>'+
+ ledger('増額分の軽減率',[['庁舎あり '+a.halls+'都市',pct(a.buildings)],['行政の電子化・研究',pct(a.digital)],['地方自治 '+a.local+'都市',pct(a.autonomy)]])+
+ '<small>庁舎は健全度を反映した全都市の平均Lv.ごとに6％（最大30％）。行政の電子化で15％、行政効率化の研究で最大10％。自治権のある占領地の割合に応じて最大20％軽減します。自治権を付与すると占領地税収も半減します。</small>'+
+ '<div class="pair"><button onclick="build15(1);$(\'find15\').value=\'行政庁舎\';refresh26()">庁舎を整備</button><button onclick="fiscalPage(3)">行政の電子化</button></div><div class="pair"><button onclick="science11(0,12)">行政効率化</button><button onclick="batch13(8,7,5)">自治権を付与</button></div>'+
+ ledger('領土数と基本倍率',rows)+'</details></section>'
+}
 function budget(tax=treasury().tax){
  const s=ownState(),f=treasury()
  const [personal,business,sales]=tax
@@ -537,8 +576,8 @@ function budget(tax=treasury().tax){
  const raw=parts.reduce((a,b)=>a+b,0)+localTax
  const taxIn=Math.floor(raw+f.carry)
  const other=(s.market?.div||0)+(g.industry||0)+(f.stim?1:0)
- const urban=urbanExpense(),publicCost=urban+Math.max(0,2+Math.floor(s.land.length/12)+f.admin-Number(f.reform===3)-Number(f.cuts>0))
- return {urban,facility,localTax,parts,raw,taxIn,other,publicCost,net:taxIn+other-publicCost}
+ const admin30=administration30(s),urban=urbanExpense(),publicCost=urban+admin30.bill
+ return {admin30,urban,facility,localTax,parts,raw,taxIn,other,publicCost,net:taxIn+other-publicCost}
 }
 function dueNow(){
  return sumOf(treasury().loans.filter(d=>owes(d)&&d.due<=g.turn+1),d=>d.amount+d.fee)
@@ -549,6 +588,7 @@ function marketPrice(asset){
 }
 function settleFinance(events){
  const f=treasury(),s=ownState(),b=budget()
+ f.adminCarry30=b.admin30.next
  f.carry=b.raw+f.carry-b.taxIn
  const income=b.taxIn+b.other
  g.cash+=income
@@ -623,7 +663,7 @@ function fiscalPage(tab=0,peer=0,note=''){
  let h='<div class="row"><b>'+monthLabel()+'　残り '+available()+' pt</b><small>格付け '+s.grade+'・債務 '+s.debt+'</small></div>'+
  '<div class="deskgrid financeNav">'+fiscalTabs.map((label,i)=>'<button class="'+(tab===i?'gold':'')+'" onclick="fiscalPage('+i+')">'+label+'</button>').join('')+'</div>'+finWarning()+(note?'<p role="status" class="warning">'+note+'</p>':'')
  if(tab===0){
-  h+=ledger('今月の見込み（事業費・元利返済前）',[['税収',b.taxIn],['うち施設由来（概算）',cash25(sumOf(b.facility,n=>n))],['うち占領地税（概算）',b.localTax.toFixed(2)],...b.parts.map((n,i)=>[taxLabels[i]+'（概算）',n.toFixed(2)]),['産業投資・配当・景気対策',b.other],['うち国庫配当',s.market.div],['行政費（都市経費込み）',b.publicCost],['うち施設維持・生活政策',b.urban],['通常収支',b.net],['行政費の未払い',f.unpaid||0],['今月末までの元利返済',dueNow()]])+
+  h+=adminPanel30(b.admin30)+ledger('今月の見込み（事業費・元利返済前）',[['税収',b.taxIn],['うち施設由来（概算）',cash25(sumOf(b.facility,n=>n))],['うち占領地税（概算）',b.localTax.toFixed(2)],...b.parts.map((n,i)=>[taxLabels[i]+'（概算）',n.toFixed(2)]),['産業投資・配当・景気対策',b.other],['うち国庫配当',s.market.div],['行政費（都市経費込み）',b.publicCost],['うち施設維持・生活政策',b.urban],['通常収支',b.net],['行政費の未払い',f.unpaid||0],['今月末までの元利返済',dueNow()]])+
    choice('施設収支　›','都市・施設別の税収と維持費の支払予定','accounts25()')+'<b>税率の変更</b>'+taxLabels.map((label,i)=>picker(label,'tax'+i,rangeFin([9,11,7][i],5,0,'%'),f.tax[i],'taxDisplay()')).join('')+
    '<p class="sub" id="estimate5">所得税・消費税は満足度、法人税は経済力に影響します。税収の端数は翌月に繰り越します。</p>'+finButtons('税率を確認','tax')+
    '<hr>'+picker('毎月の行政予算','regular',rangeFin(4),f.admin)+'<small>資金1につき翌月の行政力＋10 pt。今月から毎月支払います。</small>'+finButtons('行政予算を確認','admin')
@@ -651,7 +691,7 @@ function fiscalPage(tab=0,peer=0,note=''){
   }
  }else{
   h+=ledger('政治状況',[['知事支持率',s.support+'%'],['満足度',s.happy+'%'],['制度',reforms[f.reform]],['景気対策',f.stim+'か月'],['財政再建',f.cuts+'か月']])+
-   picker('政治制度','reform5',reforms.map((x,i)=>[i,x]),f.reform)+'<small>電子化は翌月から行政力＋10。住民参加は毎月支持率＋1。歳出監査は毎月の行政費を1削減し、満足度の目標値を3下げます。</small>'+finButtons('制度改革を確認','reform')+
+   picker('政治制度','reform5',reforms.map((x,i)=>[i,x]),f.reform)+'<small>電子化は領土拡大による行政費の増額分を15%軽減し、翌月から行政力＋10。住民参加は毎月支持率＋1。歳出監査は毎月の行政費を1削減し、満足度の目標値を3下げます。</small>'+finButtons('制度改革を確認','reform')+
    choice('緊急経済対策','資金4。3か月間、毎月収入＋1、満足度と支持率を改善。物価上昇の要因。',"reviewFinance('stim')",!!f.stim)+
    choice('財政再建','6か月間、毎月の行政費を1削減。新規調達を停止し、満足度と支持率が低下。',"reviewFinance('cuts')",!!f.cuts)
  }
@@ -721,7 +761,7 @@ function reviewFinance(k,id=0){
   tab=3;pt=20
   const v=valFin('reform5')
   if(!reforms[v]||v===f.reform)return fail('現在と異なる制度を選んでください。')
-  label='政治制度改革';detail=reforms[v];cost=2
+  label='政治制度改革';detail=reforms[v]+' ／ 行政費の月額 '+administration30(s).exact.toFixed(3)+' → '+administration30(s,v).exact.toFixed(3);cost=2
   apply=()=>f.reform=v
  }else if(k==='stim'||k==='cuts'){
   tab=3
@@ -751,7 +791,7 @@ function confirmFinance(){
 const groups18=['暮らし・産業','電力','交通・通信','安全・人づくり']
 // 施設名、旧効果区分、建設費、工期、年額、所管政策、属性、効果
 const sites6=[
- ['行政庁舎',0,5,3,1,0,2,'行政力'],
+ ['行政庁舎',0,5,3,1,0,2,'行政力・領土拡大による行政費の軽減'],
  ['住宅地',1,4,2,1,2,2,'住宅定員・出生率・Lv.3で高層化'],
  ['商業地区',2,5,3,1,4,0,'雇用'],
  ['工業団地',3,7,4,2,4,0,'製造・雇用・電力消費増'],
@@ -2831,7 +2871,7 @@ function order10(id,j,k,turn=0){
   label='防衛部隊を撤収。領土を維持し、防衛補正を解除します';run=()=>v.guard=0
  }else if(occ){
   if(a.release?.id===id)why='月末に移管する予定です'
-  if(k===11){label=v.autonomy?'自治権を解除':'自治権を付与。税収半減・行政負担を軽減';run=()=>v.autonomy=!v.autonomy}
+  if(k===11){label=v.autonomy?'自治権を解除':'自治権を付与。占領地税収半減・行政力負担と領土拡大による行政費を軽減';run=()=>v.autonomy=!v.autonomy}
   if(k===12){
    label='正式編入 ／ 占領による経済・行政負担を解消';pt=15
    if(g.turn-v.since<6||c.stable<70||v.rebels)why='統治6か月以上・安定度70以上・反乱解消が必要です'
@@ -2922,7 +2962,7 @@ const tech11=[
  ['通信・情報技術',-1,'諜報成功率＋3ポイント'],
  ['軍事技術',7,'戦力＋2'],
  ['宇宙開発',9,'災害予告を1か月早める'],
- ['行政効率化',9,'毎月の行政力＋5 pt'],
+ ['行政効率化',9,'毎月の行政力＋5 pt・領土拡大による行政費の増額分を約3.33%軽減'],
  ['資源採掘',3,'採掘能力＋2 t'],
  ['防災技術',3,'被害を8ポイント軽減・月間復旧＋1'],
  ['金融技術',-1,'銀行融資の貸出余力を半年ごとに1回復']
@@ -3261,7 +3301,9 @@ function fiscal12(s,stress){
  const raw=(tax*.18*workers+20*.09*limits(1.02-s.rate*.02,.5,1.1)+10*.14)*scale+sumOf(taxes25(s,[tax,20,10]),x=>x)+(h.carry||0)
  h.carry=raw-Math.floor(raw);h.tax=tax
  s.income=s.revenue=Math.floor(raw)
- const overhead=2+Math.floor(n/8)+stress+sumOf(s.land,id=>cost6(city8(id)))
+ const admin=administration30(s)
+ h.adminCarry30=admin.next
+ const overhead=admin.bill+stress+sumOf(s.land,id=>cost6(city8(id)))
  s.outgo=Math.min(s.cash+s.income,overhead)
  s.cash+=s.income-s.outgo
 }
@@ -4849,7 +4891,7 @@ function catalog(){
 }
 const mandates=['状況に応じる','収益を優先','守備を優先','成果に賭ける']
 function adminDesk(){
- deskView('行政管理',officePanel()+'<b>部局ごとの一任方針</b><p class="sub">「一任」を選んだときだけ適用します。状況に応じる場合、基礎戦力が60未満なら守備、それ以外は収益を選択します。守備が上限なら収益に切り替えます。</p>'+bureaux.map((b,n)=>'<label class="row mandate">'+b+'<select onchange="g.mandates??={};g.mandates['+n+']=+this.value;saveGame()">'+mandates.map((v,k)=>'<option value="'+k+'" '+((g.mandates?.[n]||0)===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label>').join('')+'<p class="sub">一任も手動決裁と同じポイントを消費します。</p>')
+ deskView('行政管理',adminPanel30(budget().admin30)+officePanel()+'<b>部局ごとの一任方針</b><p class="sub">「一任」を選んだときだけ適用します。状況に応じる場合、基礎戦力が60未満なら守備、それ以外は収益を選択します。守備が上限なら収益に切り替えます。</p>'+bureaux.map((b,n)=>'<label class="row mandate">'+b+'<select onchange="g.mandates??={};g.mandates['+n+']=+this.value;saveGame()">'+mandates.map((v,k)=>'<option value="'+k+'" '+((g.mandates?.[n]||0)===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label>').join('')+'<p class="sub">一任も手動決裁と同じポイントを消費します。</p>')
 }
 let formPlan
 function draft(i,queued,restore=false){
